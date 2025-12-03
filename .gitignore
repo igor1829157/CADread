@@ -1,0 +1,39 @@
+# Модели
+/models
+
+# # Данные
+# /data
+
+# Логи и кэш
+.ruff_cache/
+.logs/
+.cache/
+.wandb/
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Временные файлы
+*.tmp
+*.temp
+*.json
+
+# Среды и зависимости
+.venv/
+.env
+.python-version
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Lock-файлы
+uv.lock
