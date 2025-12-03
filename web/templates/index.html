@@ -1,0 +1,1581 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+    <title>CAD Assistant v1.0</title>
+    <style>
+        :root {
+            --bg-p: #0f172a;
+            --bg-s: #1e293b;
+            --bg-c: #1e293b;
+            --bd: #334155;
+            --text-p: #f1f5f9;
+            --text-s: #94a3b8;
+            --accent: #0d9488;
+            --save: #3b82f6;
+            --del: #ef4444;
+            --success: #10b981;
+            --warn: #f59e0b;
+            --info: #60a5fa;
+            --t1: #64748b;
+            --t2: #3b82f6;
+            --t3: #ef4444;
+            --t4: #10b981;
+            --t5: #f59e0b;
+            --t6: #8b5cf6;
+            --t7: #06b6d4;
+            --t8: #f97316;
+            --space-xs: 8px;
+            --space-sm: 12px;
+            --space-md: 16px;
+        }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: system-ui, sans-serif;
+            user-select: none;
+        }
+        input, textarea, [contenteditable] {
+            user-select: text;
+        }
+        body {
+            background: var(--bg-p);
+            color: var(--text-p);
+            height: 100vh;
+            overflow: hidden;
+        }
+        .container {
+            display: flex;
+            height: 100vh;
+        }
+        .drawings-sidebar {
+            width: 120px;
+            background: var(--bg-s);
+            border-right: 1px solid var(--bd);
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            padding: var(--space-sm);
+            gap: var(--space-sm);
+            transition: width 0.3s ease;
+        }
+        .drawings-sidebar.collapsed {
+            width: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-width: 0;
+            position: relative;
+        }
+        .cards-sidebar {
+            width: 400px;
+            background: var(--bg-s);
+            border-left: 1px solid var(--bd);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-width: 300px;
+        }
+        .resizer {
+            width: 4px;
+            background: var(--bd);
+            cursor: col-resize;
+            z-index: 10;
+            position: relative;
+        }
+        .resizer:hover {
+            background: var(--accent);
+        }
+        .resizer-horizontal {
+            height: 4px;
+            background: var(--bd);
+            cursor: row-resize;
+            z-index: 10;
+            position: relative;
+        }
+        .resizer-horizontal:hover {
+            background: var(--accent);
+        }
+        .drawing-item {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-xs);
+        }
+        .drawing-thumb {
+            width: 100%;
+            height: 80px;
+            border-radius: 8px;
+            background: var(--bg-c);
+            border: 2px solid var(--bd);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            overflow: hidden;
+            position: relative;
+        }
+        .drawing-thumb:hover {
+            border-color: var(--accent);
+        }
+        .drawing-thumb.active {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent);
+        }
+        .drawing-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .drawing-thumb-add {
+            background: var(--accent);
+            border: none;
+            font-size: 24px;
+            color: white;
+            height: 80px;
+        }
+        .viewer-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-height: 0;
+            position: relative;
+        }
+        .image-viewer {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            position: relative;
+            min-height: 50px;
+            cursor: grab;
+            transition: transform 0.3s ease;
+            background: var(--bg-c);
+        }
+        .image-viewer.panning {
+            cursor: grabbing;
+        }
+        #image-wrapper {
+            position: absolute;
+            top: 0;
+            left: 0;
+            transform-origin: 0 0;
+            transition: transform 0.1s;
+        }
+        #current-drawing {
+            display: block;
+            max-width: none;
+        }
+        .chat-container {
+            flex: 0 0 auto;
+            height: 30%;
+            min-height: 150px;
+            max-height: calc(100% - 50px);
+            border-top: 1px solid var(--bd);
+            background: var(--bg-s);
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+            min-height: 0;
+            font-size: 11px;
+            line-height: 1.2;
+        }
+        .chat-input-container {
+            display: flex;
+            padding: 8px;
+            gap: 6px;
+            border-top: 1px solid var(--bd);
+            background: var(--bg-c);
+            min-height: 50px;
+        }
+        .chat-input {
+            flex: 1;
+            background: var(--bg-p);
+            border: 1px solid var(--bd);
+            border-radius: 6px;
+            padding: 6px 8px;
+            color: var(--text-p);
+            resize: none;
+            height: 38px;
+            font-size: 11px;
+            line-height: 1.2;
+        }
+        .chat-input:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+        .action-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            width: 80px;
+        }
+        .btn {
+            padding: 6px 8px;
+            border: none;
+            border-radius: 4px;
+            font-size: 11px;
+            cursor: pointer;
+            background: var(--accent);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            gap: 4px;
+        }
+        .btn:hover {
+            opacity: 0.9;
+            transform: translateY(-1px);
+        }
+        .btn:active {
+            transform: translateY(0);
+        }
+        .btn-large {
+            height: 38px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .btn-primary {
+            background: var(--accent);
+        }
+        .btn-secondary {
+            background: var(--t2);
+        }
+        .btn-gray {
+            background: #64748b;
+            color: white;
+        }
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .message {
+            margin-bottom: 8px;
+            padding: 6px 8px;
+            border-radius: 6px;
+            background: transparent;
+            border: 1px solid transparent;
+            max-width: 95%;
+            animation: messageAppear 0.3s ease-out;
+            font-size: 11px;
+            line-height: 1.2;
+            color: var(--text-p);
+        }
+        @keyframes messageAppear {
+            0% {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .message.user {
+            background: transparent;
+            border-color: transparent;
+            margin-left: auto;
+            text-align: right;
+        }
+        .message.assistant {
+            background: transparent;
+            margin-right: auto;
+        }
+        .message.thinking {
+            background: transparent;
+            border-color: transparent;
+            font-style: italic;
+            color: var(--text-s);
+        }
+        .cards-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: var(--space-sm);
+            min-height: 0;
+        }
+        /* Стили карточек как в CADannotate */
+        .card {
+            background: var(--bg-c);
+            border: 1px solid var(--bd);
+            border-radius: 3px;
+            padding: var(--space-sm);
+            margin-bottom: var(--space-xs);
+            border-left-width: 8px;
+            position: relative;
+            cursor: default;
+            transition: all 0.125s ease;
+            animation: cardAppear 0.3s ease-out;
+        }
+        .card.highlighted {
+            border-width: 2px;
+            border-left-width: 2px;
+        }
+        .annotation-controls {
+            display: flex;
+            gap: var(--space-xs);
+            align-items: center;
+        }
+        .annotation-controls .select {
+            flex: 1;
+            min-width: 0;
+        }
+        .annotation-controls .btn {
+            flex-shrink: 0;
+        }
+        .annotation-info {
+            margin-top: var(--space-sm);
+            padding-top: var(--space-xs);
+            border-top: 1px solid var(--bd);
+            color: var(--text-s);
+            font-size: 11px;
+            display: flex;
+            justify-content: space-between;
+        }
+        .input, .select {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid var(--bd);
+            border-radius: 3px;
+            padding: 6px 8px;
+            color: var(--text-p);
+            font-size: 14px;
+            height: 36px;
+        }
+        .welcome-state {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-c);
+            cursor: pointer;
+            animation: appear 0.125s ease-out;
+            color: var(--accent);
+            text-align: center;
+            padding: 20px;
+        }
+        @keyframes appear {
+            0% {
+                opacity: 0;
+                transform: scale(0.95);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+        .json-nav {
+            display: flex;
+            align-items: center;
+            gap: var(--space-xs);
+            padding: var(--space-md);
+            border-bottom: 1px solid var(--bd);
+            background: var(--bg-c);
+        }
+        .json-indicator {
+            background: #374151;
+            color: white;
+            border: none;
+            flex: 1;
+            text-align: center;
+            height: 36px;
+            border-radius: 3px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background-color 0.125s ease;
+        }
+        .json-indicator.add-new {
+            background: var(--accent);
+        }
+        .hidden {
+            display: none !important;
+        }
+        .toast-container {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            z-index: 3000;
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-xs);
+        }
+        .toast {
+            padding: var(--space-sm) var(--space-md);
+            border-radius: 3px;
+            background: var(--bg-c);
+            border: 1px solid var(--bd);
+            transform: translateX(-100px);
+            opacity: 0;
+            transition: all 0.25s;
+            min-width: 200px;
+        }
+        .toast.success {
+            border-left: 4px solid var(--success);
+        }
+        .toast.error {
+            border-left: 4px solid var(--del);
+        }
+        .toast.warning {
+            border-left: 4px solid var(--warn);
+        }
+        .toast.info {
+            border-left: 4px solid var(--info);
+        }
+        .toast.show {
+            transform: translateX(0);
+            opacity: 1;
+        }
+        .thinking-dots {
+            display: inline-block;
+        }
+        .thinking-dots::after {
+            content: '';
+            animation: dots 1.5s steps(4, end) infinite;
+        }
+        @keyframes dots {
+            0%, 20% { content: ''; }
+            40% { content: '.'; }
+            60% { content: '..'; }
+            80%, 100% { content: '...'; }
+        }
+        .drawing-name {
+            font-size: 11px;
+            text-align: center;
+            color: var(--text-s);
+            margin-top: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            padding: 0 2px;
+        }
+        .panel-toggle {
+            position: absolute;
+            top: 10px;
+            z-index: 100;
+            background: var(--bg-c);
+            border: 1px solid var(--bd);
+            border-radius: 4px;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 12px;
+            color: var(--text-p);
+        }
+        .left-panel-toggle {
+            left: 10px;
+        }
+        .analysis-buttons {
+            display: flex;
+            gap: 8px;
+            padding: 8px;
+            border-top: 1px solid var(--bd);
+            background: var(--bg-c);
+        }
+        .analysis-btn {
+            flex: 1;
+            padding: 8px;
+            border: none;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            background: #64748b;
+            color: white;
+        }
+        .analysis-btn.cost {
+            background: #64748b;
+        }
+        .analysis-btn.process {
+            background: #64748b;
+        }
+        .analysis-btn:hover {
+            opacity: 0.9;
+            transform: translateY(-1px);
+        }
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            padding: 20px;
+            opacity: 0;
+            transition: opacity 0.125s ease;
+        }
+        .modal.active {
+            display: flex;
+            opacity: 1;
+        }
+        .modal-content {
+            background: var(--bg-c);
+            border-radius: 3px;
+            border: 1px solid var(--bd);
+            width: 400px;
+            height: 80%;
+            display: flex;
+            flex-direction: column;
+            resize: both;
+            overflow: auto;
+            min-width: 400px;
+            min-height: 300px;
+            max-width: 95vw;
+            max-height: 95vh;
+            transform: translateY(-50px);
+            transition: transform 0.125s ease, opacity 0.125s ease;
+            opacity: 0;
+        }
+        .modal.active .modal-content {
+            transform: translateY(0);
+            opacity: 1;
+        }
+        .modal-header {
+            padding: var(--space-md);
+            border-bottom: 1px solid var(--bd);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .modal-body {
+            flex: 1;
+            overflow: hidden;
+        }
+        .json-editor {
+            font-family: monospace;
+            font-size: 14px;
+            line-height: 1.5;
+            background: rgba(15, 23, 42, 0.8);
+            color: var(--text-p);
+            padding: var(--space-md);
+            border: none;
+            outline: none;
+            resize: none;
+            width: 100%;
+            height: 100%;
+            white-space: pre;
+            overflow: auto;
+        }
+        .json-key {
+            color: var(--t2);
+        }
+        .json-string {
+            color: var(--t4);
+        }
+        .json-number {
+            color: var(--t5);
+        }
+        .json-boolean {
+            color: var(--t6);
+        }
+        .json-null {
+            color: var(--t1);
+        }
+        .icon {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            background: currentColor;
+            mask-size: contain;
+            mask-repeat: no-repeat;
+            mask-position: center;
+        }
+        .icon-apply {
+            mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E");
+        }
+        .icon-save {
+            mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z'/%3E%3C/svg%3E");
+        }
+        .icon-close {
+            mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z'/%3E%3C/svg%3E");
+        }
+        .icon-left {
+            mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z'/%3E%3C/svg%3E");
+        }
+        .icon-right {
+            mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z'/%3E%3C/svg%3E");
+        }
+        .icon-trash {
+            mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z'/%3E%3C/svg%3E");
+        }
+        .icon-copy {
+            mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z'/%3E%3C/svg%3E");
+        }
+        .icon-plus {
+            mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z'/%3E%3C/svg%3E");
+        }
+        .btn-icon {
+            width: 36px;
+            height: 36px;
+            padding: 0;
+        }
+        .btn-primary {
+            background: var(--accent);
+        }
+        .btn-save {
+            background: var(--save);
+        }
+        .btn-delete {
+            background: var(--del);
+        }
+        .empty-state {
+            text-align: center;
+            color: var(--text-s);
+            padding: var(--space-md);
+            font-style: italic;
+        }
+        .type-cost { border-color: var(--t2); }
+        .type-process { border-color: var(--t4); }
+        .add-annotation-section {
+            padding: var(--space-sm);
+            border-top: 1px solid var(--bd);
+        }
+        .add-annotation-section .btn {
+            background: #374151;
+            width: 100%;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-p);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--bd);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-s);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Левая панель: история чертежей -->
+        <div class="drawings-sidebar" id="drawingsSidebar">
+            <div class="drawing-thumb drawing-thumb-add" id="addDrawingBtn">
+                <div style="font-size: 32px;">+</div>
+            </div>
+        </div>
+
+        <!-- Кнопка сворачивания левой панели -->
+        <div class="panel-toggle left-panel-toggle" id="leftPanelToggle" onclick="toggleLeftPanel()">◀</div>
+
+        <!-- Основное содержимое -->
+        <div class="main-content">
+            <div class="viewer-container" id="viewerContainer">
+                <div class="image-viewer" id="imageViewer">
+                    <div class="welcome-state" id="welcomeState">
+                        <div style="margin-top: 12px; color: var(--accent); text-align: center;">
+                            нажмите на + чтобы добавить чертеж
+                        </div>
+                    </div>
+                    <div id="image-wrapper">
+                        <img id="current-drawing" draggable="false" />
+                    </div>
+                </div>
+
+                <!-- Ресайзер для поля чертежа -->
+                <div class="resizer-horizontal" id="viewerResizer"></div>
+
+                <div class="chat-container" id="chatContainer">
+                    <div class="chat-messages" id="chatMessages">
+                        <div class="message assistant">
+                            <strong>CAD Assistant</strong><br>
+                            Добро пожаловать! Загрузите чертеж и выберите действие для анализа.
+                        </div>
+                    </div>
+                    <div class="chat-input-container">
+                        <textarea
+                            class="chat-input"
+                            id="chatInput"
+                            placeholder="Введите запрос или выберите действие..."
+                        ></textarea>
+                        <button class="btn btn-gray btn-large" onclick="sendMessage()" id="sendBtn">
+                            Отправить
+                        </button>
+                    </div>
+                    <div class="analysis-buttons" id="analysisButtons">
+                        <button class="analysis-btn cost" onclick="analyzeDrawing('cost')" id="costBtn">
+                            Смета
+                        </button>
+                        <button class="analysis-btn process" onclick="analyzeDrawing('process')" id="processBtn">
+                            Техпроцесс
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="resizer" id="cardsResizer"></div>
+
+        <!-- Правая панель: JSON навигация и карточки -->
+        <div class="cards-sidebar" id="cardsSidebar">
+            <div class="json-nav">
+                <button class="btn btn-icon" onclick="prevJSON()">
+                    <span class="icon icon-left"></span>
+                </button>
+                <span class="json-indicator" id="jsonName" onclick="handleJsonIndicatorClick()">+</span>
+                <button class="btn btn-icon" onclick="nextJSON()">
+                    <span class="icon icon-right"></span>
+                </button>
+            </div>
+            <div class="cards-container" id="cardsContainer">
+                <div class="empty-state">
+                    click or drop json
+                </div>
+            </div>
+            <div class="add-annotation-section" id="addAnnotationSection">
+                <button class="btn w-full" onclick="addAnnotation()">
+                    <span class="icon icon-plus"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JSON Modal -->
+    <div id="jsonModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>edit as json</h3>
+                <div style="display: flex; gap: var(--space-xs);">
+                    <button class="btn btn-primary btn-icon" onclick="applyJSON()">
+                        <span class="icon icon-apply"></span>
+                    </button>
+                    <button class="btn btn-save btn-icon" onclick="saveJSON()">
+                        <span class="icon icon-save"></span>
+                    </button>
+                    <button class="btn btn-delete btn-icon" onclick="deleteCurrentSet()">
+                        <span class="icon icon-trash"></span>
+                    </button>
+                    <button class="btn btn-icon" onclick="hideModal('jsonModal')">
+                        <span class="icon icon-close"></span>
+                    </button>
+                </div>
+            </div>
+            <div class="modal-body">
+                <pre id="jsonEditor" class="json-editor" contenteditable="true" spellcheck="false"></pre>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+        const state = {
+            drawings: [],
+            currentDrawingIndex: -1,
+            currentAnalysisType: 'cost',
+            isProcessing: false,
+            leftPanelCollapsed: false,
+            // Масштабирование из CADannotate
+            imageScale: 1,
+            imageOffset: { x: 0, y: 0 },
+            imageNaturalSize: { width: 0, height: 0 },
+            isPanning: false,
+            // JSON данные в формате CADannotate
+            annotationSets: [],
+            currentSetIndex: -1
+        };
+
+        // Функция сворачивания левой панели
+        function toggleLeftPanel() {
+            state.leftPanelCollapsed = !state.leftPanelCollapsed;
+            const sidebar = document.getElementById('drawingsSidebar');
+            const toggle = document.getElementById('leftPanelToggle');
+            sidebar.classList.toggle('collapsed', state.leftPanelCollapsed);
+            toggle.textContent = state.leftPanelCollapsed ? '▶' : '◀';
+            toggle.style.left = state.leftPanelCollapsed ? '0' : '10px';
+        }
+
+        // Заглушка для Qwen3-VL - возвращает данные в новом формате
+        async function callQwen3VL(drawingPath, operation) {
+            await new Promise(resolve => setTimeout(resolve, 2000 + Math.random() * 3000));
+
+            if (operation === 'cost') {
+                return {
+                    "id": `cost_${Date.now()}`,
+                    "operation": "cost",
+                    "types": [
+                        {
+                            "name": "Сталь 45",
+                            "quantity": "12.5 кг",
+                            "price": "85 руб/кг"
+                        },
+                        {
+                            "name": "Краска грунт",
+                            "quantity": "0.8 л",
+                            "price": "320 руб/л"
+                        },
+                        {
+                            "name": "Электроды",
+                            "quantity": "2.1 кг",
+                            "price": "180 руб/кг"
+                        }
+                    ],
+                    "annotations": [
+                        {
+                            "id": "mat_1",
+                            "operation": "cost",
+                            "type": "Сталь 45",
+                            "text": "12.5 кг × 85 руб/кг = 1062 руб",
+                            "confidence": 1.0
+                        },
+                        {
+                            "id": "mat_2",
+                            "operation": "cost",
+                            "type": "Краска грунт",
+                            "text": "0.8 л × 320 руб/л = 256 руб",
+                            "confidence": 1.0
+                        },
+                        {
+                            "id": "mat_3",
+                            "operation": "cost",
+                            "type": "Электроды",
+                            "text": "2.1 кг × 180 руб/кг = 378 руб",
+                            "confidence": 1.0
+                        },
+                        {
+                            "id": "total",
+                            "operation": "cost",
+                            "type": "Итого",
+                            "text": "Общая стоимость: 6496 руб (3-4 рабочих дня)",
+                            "confidence": 1.0
+                        }
+                    ]
+                };
+            } else if (operation === 'process') {
+                return {
+                    "id": `process_${Date.now()}`,
+                    "operation": "process",
+                    "types": [
+                        "Резка заготовки",
+                        "Токарная черновая",
+                        "Термообработка",
+                        "Токарная чистовая",
+                        "Фрезерование",
+                        "Шлифование"
+                    ],
+                    "annotations": [
+                        {
+                            "id": "op_001",
+                            "operation": "process",
+                            "type": "Резка заготовки",
+                            "text": "Ленточнопильный станок - 0.5 ч",
+                            "confidence": 1.0
+                        },
+                        {
+                            "id": "op_005",
+                            "operation": "process",
+                            "type": "Токарная черновая",
+                            "text": "Токарный станок 1К62 - 1.5 ч",
+                            "confidence": 1.0
+                        },
+                        {
+                            "id": "op_010",
+                            "operation": "process",
+                            "type": "Термообработка",
+                            "text": "Печь муфельная - 3.0 ч",
+                            "confidence": 1.0
+                        },
+                        {
+                            "id": "op_015",
+                            "operation": "process",
+                            "type": "Токарная чистовая",
+                            "text": "Токарный станок с ЧПУ - 1.0 ч",
+                            "confidence": 1.0
+                        },
+                        {
+                            "id": "op_020",
+                            "operation": "process",
+                            "type": "Фрезерование",
+                            "text": "Фрезерный станок - 0.8 ч",
+                            "confidence": 1.0
+                        },
+                        {
+                            "id": "op_025",
+                            "operation": "process",
+                            "type": "Шлифование",
+                            "text": "Круглошлифовальный станок - 0.5 ч",
+                            "confidence": 1.0
+                        }
+                    ]
+                };
+            }
+        }
+
+        // Функции масштабирования из CADannotate
+        function zoomImage(delta, clientX, clientY) {
+            const previousScale = state.imageScale;
+            state.imageScale = Math.max(0.1, Math.min(10, state.imageScale * (1 + delta)));
+
+            const container = document.getElementById('imageViewer');
+            const rect = container.getBoundingClientRect();
+            const containerX = clientX - rect.left;
+            const containerY = clientY - rect.top;
+
+            const imageX = (containerX - state.imageOffset.x) / previousScale;
+            const imageY = (containerY - state.imageOffset.y) / previousScale;
+
+            state.imageOffset.x = containerX - imageX * state.imageScale;
+            state.imageOffset.y = containerY - imageY * state.imageScale;
+
+            updateImageTransform();
+        }
+
+        function resetImageTransform() {
+            const container = document.getElementById('imageViewer');
+            const image = document.getElementById('current-drawing');
+            if (image.naturalWidth > 0) {
+                const scaleX = container.clientWidth / image.naturalWidth;
+                const scaleY = container.clientHeight / image.naturalHeight;
+                state.imageScale = Math.min(scaleX, scaleY, 1);
+                state.imageOffset.x = (container.clientWidth - image.naturalWidth * state.imageScale) / 2;
+                state.imageOffset.y = (container.clientHeight - image.naturalHeight * state.imageScale) / 2;
+                updateImageTransform();
+            }
+        }
+
+        function updateImageTransform() {
+            const wrapper = document.getElementById('image-wrapper');
+            wrapper.style.transform = `translate(${state.imageOffset.x}px, ${state.imageOffset.y}px) scale(${state.imageScale})`;
+        }
+
+        // JSON функции из CADannotate
+        function getCurrentSet() {
+            return state.currentSetIndex >= 0 ? state.annotationSets[state.currentSetIndex] : null;
+        }
+
+        function showJSON() {
+            const currentSet = getCurrentSet();
+            if (!currentSet) return;
+
+            const jsonEditor = document.getElementById('jsonEditor');
+            const formattedJSON = JSON.stringify(currentSet, null, 2);
+            const highlighted = formattedJSON
+                .replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*")(\s*:)?/g, (match, p1, p2, p3) =>
+                    p3 ? `<span class="json-key">${p1}</span>${p3}` : `<span class="json-string">${p1}</span>`)
+                .replace(/\b(true|false)\b/g, '<span class="json-boolean">$&</span>')
+                .replace(/\b(null)\b/g, '<span class="json-null">$&</span>')
+                .replace(/\b-?\d+(\.\d+)?([eE][+-]?\d+)?\b/g, '<span class="json-number">$&</span>');
+
+            jsonEditor.innerHTML = highlighted;
+            showModal('jsonModal');
+        }
+
+        function applyJSON() {
+            try {
+                const jsonEditor = document.getElementById('jsonEditor');
+                const textContent = jsonEditor.textContent || jsonEditor.innerText;
+                const parsedJSON = JSON.parse(textContent);
+
+                if (parsedJSON.id && Array.isArray(parsedJSON.annotations)) {
+                    const existingIndex = state.annotationSets.findIndex(set => set.id === parsedJSON.id);
+                    if (existingIndex >= 0) {
+                        state.annotationSets[existingIndex] = parsedJSON;
+                        if (state.currentSetIndex === existingIndex) updateUIForCurrentSet();
+                        showToast(`updated set: ${parsedJSON.id}`, 'success');
+                    } else {
+                        state.annotationSets.push(parsedJSON);
+                        state.currentSetIndex = state.annotationSets.length - 1;
+                        updateUIForCurrentSet();
+                        showToast(`loaded set: ${parsedJSON.id}`, 'success');
+                    }
+                    hideModal('jsonModal');
+                } else {
+                    showToast('error: invalid format', 'error');
+                }
+            } catch (e) {
+                showToast('error: invalid json', 'error');
+            }
+        }
+
+        function saveJSON() {
+            const currentSet = getCurrentSet();
+            if (!currentSet) return;
+
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(currentSet, null, 2));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute('href', dataStr);
+            downloadAnchorNode.setAttribute('download', currentSet.id + '.json');
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+            showToast(`saved set: ${currentSet.id}`, 'success');
+        }
+
+        function deleteCurrentSet() {
+            if (state.currentSetIndex === -1) return;
+            const currentSet = state.annotationSets[state.currentSetIndex];
+            state.annotationSets.splice(state.currentSetIndex, 1);
+            state.currentSetIndex = state.annotationSets.length === 0 ? -1 : Math.min(state.currentSetIndex, state.annotationSets.length - 1);
+            updateUIForCurrentSet();
+            hideModal('jsonModal');
+            showToast(`deleted set: ${currentSet.id}`, 'success');
+        }
+
+        function prevJSON() {
+            const totalItems = state.annotationSets.length + 1;
+            let mappedCurrent = state.currentSetIndex + 1;
+            mappedCurrent = (mappedCurrent - 1 + totalItems) % totalItems;
+            state.currentSetIndex = mappedCurrent - 1;
+            updateUIForCurrentSet();
+        }
+
+        function nextJSON() {
+            const totalItems = state.annotationSets.length + 1;
+            let mappedCurrent = state.currentSetIndex + 1;
+            mappedCurrent = (mappedCurrent + 1) % totalItems;
+            state.currentSetIndex = mappedCurrent - 1;
+            updateUIForCurrentSet();
+        }
+
+        function handleJsonIndicatorClick() {
+            if (state.currentSetIndex === -1) {
+                const newId = "annotations_" + (state.annotationSets.length + 1);
+                state.annotationSets.push({
+                    "id": newId,
+                    "operation": "cost",
+                    "types": [],
+                    "annotations": []
+                });
+                state.currentSetIndex = state.annotationSets.length - 1;
+                updateUIForCurrentSet();
+                showToast("created set: " + newId, 'success');
+            } else {
+                showJSON();
+            }
+        }
+
+        function updateUIForCurrentSet() {
+            const jsonNameElement = document.getElementById('jsonName');
+            const addAnnotationSection = document.getElementById('addAnnotationSection');
+
+            if (state.currentSetIndex === -1) {
+                jsonNameElement.textContent = '+';
+                jsonNameElement.className = 'json-indicator add-new';
+                addAnnotationSection.style.display = 'none';
+            } else {
+                const currentSet = state.annotationSets[state.currentSetIndex];
+                jsonNameElement.textContent = currentSet.id;
+                jsonNameElement.className = 'json-indicator';
+                addAnnotationSection.style.display = 'block';
+            }
+            updateAnnotationsList();
+        }
+
+        // Функции для карточек как в CADannotate
+        function updateAnnotationsList() {
+            const list = document.getElementById('cardsContainer');
+            const currentSet = getCurrentSet();
+
+            if (!currentSet) {
+                list.innerHTML = `<div class="empty-state">click or drop json</div>`;
+                return;
+            }
+
+            if (currentSet.annotations.length === 0) {
+                list.innerHTML = `<div class="empty-state">Нет аннотаций для отображения</div>`;
+                return;
+            }
+
+            list.innerHTML = currentSet.annotations.map((annotation) => {
+                const operation = annotation.operation || currentSet.operation;
+                const colorClass = operation === 'cost' ? 'type-cost' : 'type-process';
+                const confidence = annotation.confidence || 1.0;
+                const showConfidence = confidence < 1.0;
+
+                return `
+                    <div class="card ${colorClass}" data-card-id="${annotation.id}">
+                        <div class="annotation-controls mb-2">
+                            <input type="text" value="${annotation.type || ''}" class="input w-full"
+                                   placeholder="Type (название материала/операции)"
+                                   onchange="updateAnnotationType('${annotation.id}', this.value)">
+                            <button class="btn btn-icon" onclick="copyText('${annotation.id}')">
+                                <span class="icon icon-copy"></span>
+                            </button>
+                            <button class="btn btn-icon" onclick="deleteAnnotation('${annotation.id}')">
+                                <span class="icon icon-trash"></span>
+                            </button>
+                        </div>
+                        <div class="mb-2">
+                            <input type="text" value="${annotation.text || ''}" class="input w-full"
+                                   placeholder="Text (детали)"
+                                   onchange="updateAnnotationText('${annotation.id}', this.value)">
+                        </div>
+                        <div class="annotation-info">
+                            <span>id: ${annotation.id}</span>
+                            ${showConfidence ? `<span>${Math.round(confidence * 100)}%</span>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function addAnnotation() {
+            const currentSet = getCurrentSet();
+            if (!currentSet) return;
+
+            const newAnnotation = {
+                "id": "a_" + Date.now(),
+                "operation": currentSet.operation,
+                "type": "",
+                "text": "",
+                "confidence": 1.0
+            };
+
+            currentSet.annotations.push(newAnnotation);
+            updateAnnotationsList();
+            showToast(`created annotation: ${newAnnotation.id}`, 'success');
+        }
+
+        function updateAnnotationType(annotationId, newType) {
+            const currentSet = getCurrentSet();
+            if (!currentSet) return;
+
+            const annotation = currentSet.annotations.find(a => a.id === annotationId);
+            if (annotation) {
+                annotation.type = newType;
+                annotation.confidence = 1.0;
+                updateAnnotationsList();
+                showToast(`Updated annotation: ${annotationId}`, 'success');
+            }
+        }
+
+        function updateAnnotationText(annotationId, newText) {
+            const currentSet = getCurrentSet();
+            if (!currentSet) return;
+
+            const annotation = currentSet.annotations.find(a => a.id === annotationId);
+            if (annotation) {
+                annotation.text = newText;
+                annotation.confidence = 1.0;
+                updateAnnotationsList();
+                showToast(`Updated annotation: ${annotationId}`, 'success');
+            }
+        }
+
+        function deleteAnnotation(annotationId) {
+            const currentSet = getCurrentSet();
+            if (!currentSet) return;
+
+            currentSet.annotations = currentSet.annotations.filter(a => a.id !== annotationId);
+            updateAnnotationsList();
+            showToast(`Deleted annotation: ${annotationId}`, 'success');
+        }
+
+        function copyText(annotationId) {
+            const currentSet = getCurrentSet();
+            if (!currentSet) return;
+
+            const annotation = currentSet.annotations.find(a => a.id === annotationId);
+            if (annotation && annotation.text) {
+                navigator.clipboard.writeText(annotation.text)
+                    .then(() => showToast(`Copied text: ${annotationId}`, 'success'));
+            }
+        }
+
+        function showToast(message, type = "info") {
+            const toast = document.createElement("div");
+            toast.className = `toast ${type}`;
+            toast.textContent = message;
+            document.getElementById("toastContainer").appendChild(toast);
+            setTimeout(() => toast.classList.add("show"), 10);
+            setTimeout(() => {
+                toast.classList.remove("show");
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function showModal(modalId) {
+            const modal = document.getElementById(modalId);
+            modal.style.display = "flex";
+            setTimeout(() => modal.classList.add("active"), 10);
+        }
+
+        function hideModal(modalId) {
+            const modal = document.getElementById(modalId);
+            modal.classList.remove("active");
+            setTimeout(() => (modal.style.display = "none"), 300);
+        }
+
+        function addDrawing(file) {
+            const url = URL.createObjectURL(file);
+            const drawing = {
+                id: 'drawing_' + Date.now(),
+                name: file.name,
+                url: url,
+                thumbnail: url,
+                lastActive: Date.now()
+            };
+
+            state.drawings.push(drawing);
+            state.currentDrawingIndex = state.drawings.length - 1;
+
+            createDrawingElement(drawing, state.drawings.length - 1);
+            switchDrawing(state.drawings.length - 1);
+
+            showToast(`Чертеж "${file.name}" загружен`, 'success');
+        }
+
+        function createDrawingElement(drawing, index) {
+            const drawingItem = document.createElement('div');
+            drawingItem.className = 'drawing-item';
+            drawingItem.innerHTML = `
+                <div class="drawing-thumb" data-index="${index}" onclick="switchDrawing(${index})">
+                    <img src="${drawing.thumbnail}" alt="${drawing.name}">
+                </div>
+                <div class="drawing-name">${drawing.name}</div>
+            `;
+
+            document.getElementById('drawingsSidebar').insertBefore(drawingItem, document.getElementById('addDrawingBtn'));
+        }
+
+        function switchDrawing(index) {
+            if (index < 0 || index >= state.drawings.length) return;
+
+            document.querySelectorAll('.drawing-thumb').forEach((thumb, i) => {
+                thumb.classList.toggle('active', i === index);
+            });
+
+            state.currentDrawingIndex = index;
+            const drawing = state.drawings[index];
+
+            const currentDrawing = document.getElementById('current-drawing');
+            currentDrawing.src = drawing.url;
+            currentDrawing.onload = () => {
+                document.getElementById('welcomeState').classList.add('hidden');
+                state.imageNaturalSize = {
+                    width: currentDrawing.naturalWidth,
+                    height: currentDrawing.naturalHeight
+                };
+                resetImageTransform();
+            };
+
+            showToast(`Переключен на: ${drawing.name}`, 'info');
+        }
+
+        async function analyzeDrawing(operation) {
+            if (state.currentDrawingIndex === -1) {
+                showToast('Сначала загрузите чертеж', 'warning');
+                return;
+            }
+
+            if (state.isProcessing) {
+                showToast('Уже выполняется анализ', 'warning');
+                return;
+            }
+
+            state.isProcessing = true;
+
+            const drawing = state.drawings[state.currentDrawingIndex];
+
+            updateProcessingButtons(true);
+
+            const actionName = operation === 'cost' ? 'сметы' : 'техпроцесса';
+            addChatMessage('user', 'normal', `Запуск анализа ${actionName} для чертежа: ${drawing.name}`);
+            addChatMessage('assistant', 'thinking', `Анализирую чертеж<span class="thinking-dots"></span>`);
+
+            try {
+                const result = await callQwen3VL(drawing.url, operation);
+
+                // Сохраняем результат в JSON sets в новом формате
+                state.annotationSets.push(result);
+                state.currentSetIndex = state.annotationSets.length - 1;
+                updateUIForCurrentSet();
+
+                addChatMessage('assistant', 'normal', `Анализ ${actionName} завершен! Результаты обновлены.`);
+                showToast(`Анализ ${actionName} завершен`, 'success');
+
+            } catch (error) {
+                showToast('Ошибка при анализе', 'error');
+                addChatMessage('assistant', 'normal', 'Произошла ошибка при анализе чертежа.');
+            } finally {
+                state.isProcessing = false;
+                updateProcessingButtons(false);
+            }
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+
+            if (!message) return;
+
+            addChatMessage('user', 'normal', message);
+            input.value = '';
+
+            setTimeout(() => {
+                addChatMessage('assistant', 'normal', 'Для анализа чертежа используйте кнопки "Смета" или "Техпроцесс". Вы также можете задавать вопросы о загруженном чертеже.');
+            }, 1000);
+        }
+
+        function updateProcessingButtons(processing) {
+            document.getElementById('costBtn').disabled = processing;
+            document.getElementById('processBtn').disabled = processing;
+            document.getElementById('sendBtn').disabled = processing;
+
+            if (processing) {
+                document.getElementById('costBtn').innerHTML = '⏳ ...';
+                document.getElementById('processBtn').innerHTML = '⏳ ...';
+                document.getElementById('sendBtn').innerHTML = '⏳ ...';
+            } else {
+                document.getElementById('costBtn').innerHTML = '📊 Смета';
+                document.getElementById('processBtn').innerHTML = '⚙️ Техпроцесс';
+                document.getElementById('sendBtn').innerHTML = 'Отправить';
+            }
+        }
+
+        function addChatMessage(role, type, content) {
+            const messagesContainer = document.getElementById('chatMessages');
+            const message = document.createElement('div');
+            message.className = `message ${role} ${type === 'thinking' ? 'thinking' : ''}`;
+            message.innerHTML = content;
+            messagesContainer.appendChild(message);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        // Инициализация
+        document.addEventListener('DOMContentLoaded', function() {
+            // Обработчик кнопки добавления чертежа
+            document.getElementById('addDrawingBtn').addEventListener('click', function() {
+                const fileInput = document.createElement('input');
+                fileInput.type = 'file';
+                fileInput.accept = 'image/*,.dwg,.dxf,.pdf';
+                fileInput.onchange = (e) => {
+                    if (e.target.files[0]) addDrawing(e.target.files[0]);
+                };
+                fileInput.click();
+            });
+
+            // Drag and drop для чертежей
+            const welcomeState = document.getElementById('welcomeState');
+            welcomeState.addEventListener('dragover', (e) => e.preventDefault());
+            welcomeState.addEventListener('drop', (e) => {
+                e.preventDefault();
+                if (e.dataTransfer.files[0]?.type.startsWith('image/')) {
+                    addDrawing(e.dataTransfer.files[0]);
+                }
+            });
+
+            // Drag and drop для JSON
+            const cardsContainer = document.getElementById('cardsContainer');
+            cardsContainer.addEventListener('dragover', (e) => e.preventDefault());
+            cardsContainer.addEventListener('drop', (e) => {
+                e.preventDefault();
+                const file = e.dataTransfer.files[0];
+                if (file && file.type === 'application/json') {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        try {
+                            const jsonData = JSON.parse(e.target.result);
+                            if (jsonData.id && Array.isArray(jsonData.annotations)) {
+                                state.annotationSets.push(jsonData);
+                                state.currentSetIndex = state.annotationSets.length - 1;
+                                updateUIForCurrentSet();
+                                showToast(`loaded set: ${jsonData.id}`, 'success');
+                            } else {
+                                showToast('error: invalid file format', 'error');
+                            }
+                        } catch (error) {
+                            showToast('error: invalid json', 'error');
+                        }
+                    };
+                    reader.readAsText(file);
+                }
+            });
+
+            // Обработчик ввода в чат
+            document.getElementById('chatInput').addEventListener('keypress', function(e) {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            });
+
+            // Масштабирование из CADannotate
+            const imageViewer = document.getElementById('imageViewer');
+            let startPanX, startPanY, initialPanOffset;
+            let initialDistance = null;
+            let initialScale = 1;
+
+            // Колесико мыши для зума
+            imageViewer.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                zoomImage(-e.deltaY * 0.0005, e.clientX, e.clientY);
+            });
+
+            // Двойной клик для сброса
+            imageViewer.addEventListener('dblclick', (e) => {
+                e.preventDefault();
+                resetImageTransform();
+            });
+
+            // Панорамирование мышью
+            imageViewer.addEventListener('mousedown', (e) => {
+                if (e.button === 0) {
+                    state.isPanning = true;
+                    startPanX = e.clientX;
+                    startPanY = e.clientY;
+                    initialPanOffset = { ...state.imageOffset };
+                    imageViewer.classList.add('panning');
+                    e.preventDefault();
+                }
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (state.isPanning) {
+                    state.imageOffset.x = initialPanOffset.x + (e.clientX - startPanX);
+                    state.imageOffset.y = initialPanOffset.y + (e.clientY - startPanY);
+                    updateImageTransform();
+                }
+            });
+
+            document.addEventListener('mouseup', () => {
+                state.isPanning = false;
+                imageViewer.classList.remove('panning');
+            });
+
+            // Тач-события для пинч-зума
+            imageViewer.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    state.isPanning = true;
+                    startPanX = e.touches[0].clientX;
+                    startPanY = e.touches[0].clientY;
+                    initialPanOffset = { ...state.imageOffset };
+                    imageViewer.classList.add('panning');
+                } else if (e.touches.length === 2) {
+                    e.preventDefault();
+                    const touch1 = e.touches[0];
+                    const touch2 = e.touches[1];
+                    initialDistance = Math.hypot(touch1.clientX - touch2.clientX, touch1.clientY - touch2.clientY);
+                    initialScale = state.imageScale;
+                    const centerX = (touch1.clientX + touch2.clientX) / 2;
+                    const centerY = (touch1.clientY + touch2.clientY) / 2;
+                    startPanX = centerX;
+                    startPanY = centerY;
+                    initialPanOffset = { ...state.imageOffset };
+                }
+            });
+
+            imageViewer.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 1 && state.isPanning) {
+                    state.imageOffset.x = initialPanOffset.x + (e.touches[0].clientX - startPanX);
+                    state.imageOffset.y = initialPanOffset.y + (e.touches[0].clientY - startPanY);
+                    updateImageTransform();
+                } else if (e.touches.length === 2 && initialDistance !== null) {
+                    e.preventDefault();
+                    const touch1 = e.touches[0];
+                    const touch2 = e.touches[1];
+                    const currentDistance = Math.hypot(touch1.clientX - touch2.clientX, touch1.clientY - touch2.clientY);
+                    const scaleChange = currentDistance / initialDistance;
+                    state.imageScale = Math.max(0.1, Math.min(10, initialScale * scaleChange));
+
+                    const centerX = (touch1.clientX + touch2.clientX) / 2;
+                    const centerY = (touch1.clientY + touch2.clientY) / 2;
+
+                    const imageX = (centerX - initialPanOffset.x) / initialScale;
+                    const imageY = (centerY - initialPanOffset.y) / initialScale;
+
+                    state.imageOffset.x = centerX - imageX * state.imageScale;
+                    state.imageOffset.y = centerY - imageY * state.imageScale;
+
+                    updateImageTransform();
+                }
+            });
+
+            imageViewer.addEventListener('touchend', () => {
+                state.isPanning = false;
+                initialDistance = null;
+                imageViewer.classList.remove('panning');
+            });
+
+            // Ресайзеры
+            const cardsResizer = document.getElementById('cardsResizer');
+            const viewerResizer = document.getElementById('viewerResizer');
+            let isResizingCards = false;
+            let isResizingViewer = false;
+
+            cardsResizer.addEventListener('mousedown', function(e) {
+                isResizingCards = true;
+                document.addEventListener('mousemove', handleCardsResize);
+                document.addEventListener('mouseup', stopCardsResize);
+            });
+
+            function handleCardsResize(e) {
+                if (!isResizingCards) return;
+                const newWidth = Math.max(200, Math.min(600, window.innerWidth - e.clientX - 4));
+                document.querySelector('.cards-sidebar').style.width = newWidth + 'px';
+            }
+
+            function stopCardsResize() {
+                isResizingCards = false;
+                document.removeEventListener('mousemove', handleCardsResize);
+                document.removeEventListener('mouseup', stopCardsResize);
+            }
+
+            // Ресайзер для поля с чертежом - ПРОСТАЯ ЛОГИКА КАК У ПРАВОЙ ПАНЕЛИ
+            viewerResizer.addEventListener('mousedown', function(e) {
+                isResizingViewer = true;
+                document.addEventListener('mousemove', handleViewerResize);
+                document.addEventListener('mouseup', stopViewerResize);
+                e.preventDefault();
+            });
+
+            function handleViewerResize(e) {
+                if (!isResizingViewer) return;
+
+                const container = document.querySelector('.viewer-container');
+                const containerRect = container.getBoundingClientRect();
+
+                // Простая логика - двигаем линию вверх/вниз
+                const newChatHeight = Math.max(150, Math.min(containerRect.height - 100, containerRect.height - e.clientY + containerRect.top));
+
+                document.getElementById('chatContainer').style.height = newChatHeight + 'px';
+                resetImageTransform();
+            }
+
+            function stopViewerResize() {
+                isResizingViewer = false;
+                document.removeEventListener('mousemove', handleViewerResize);
+                document.removeEventListener('mouseup', stopViewerResize);
+            }
+
+            updateUIForCurrentSet();
+        });
+    </script>
+</body>
+</html>
