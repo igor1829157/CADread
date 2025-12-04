@@ -7,9 +7,14 @@
 # Тетради
 /nb
 
+# Инфраструктура
+/infra
+
 # Логи и кэш
 .ruff_cache/
 .logs/
+logs/
+pids/
 .cache/
 .wandb/
 __pycache__/
