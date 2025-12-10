@@ -1,6 +1,3 @@
-# Модели
-/models
-
 # Данные
 /data
 
@@ -13,7 +10,6 @@
 # Логи и кэш
 .ruff_cache/
 .logs/
-logs/
 pids/
 .cache/
 .wandb/

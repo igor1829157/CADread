@@ -5,19 +5,19 @@ description = "Intelligent Extraction of GD&T & Dimensions from 2D Engineering D
 readme = "README.md"
 requires-python = "==3.13.*"
 
-[dependency-groups]
-
-ml = [
-    "llama-cpp-python[all]>=0.3.16",
-    "transformers>=4.57.3",
-]
-
-web = [
+dependencies = [
     "fastapi==0.104.1",
     "uvicorn[standard]==0.24.0",
     "jinja2>=3.1.0",
     "aiofiles==23.2.1",
     "python-multipart==0.0.6"
+]
+
+[dependency-groups]
+
+ml = [
+    "llama-cpp-python[all]>=0.3.16",
+    "transformers>=4.57.3",
 ]
 
 dev = [

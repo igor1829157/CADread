@@ -2,8 +2,8 @@ mod? infra
 
 # Запуск FastAPI сервера через группу web
 serve:
-    uv run --group web \
-    uvicorn web:app --host 0.0.0.0 --port 8000 --reload
+    cd src; uv run \
+    uvicorn app:app --host 0.0.0.0 --port 8001 --reload
 
 # Очистка проекта
 clean:
