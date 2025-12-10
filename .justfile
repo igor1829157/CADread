@@ -1,9 +1,9 @@
 mod? infra
 
 # Запуск FastAPI сервера через группу web
-serve:
+serve PORT="8001":
     cd src; uv run \
-    uvicorn app:app --host 0.0.0.0 --port 8001 --reload
+    uvicorn app:app --host 0.0.0.0 --port {{PORT}} --reload
 
 # Очистка проекта
 clean:
@@ -23,7 +23,7 @@ format:
 
 # Исправление кода
 fix:
-    ruff check . --fix
+    ruff check . --fix --unsafe-fixes
 
 # Форматирование и исправление кода
 lint: fix format
