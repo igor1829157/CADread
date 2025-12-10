@@ -1,0 +1,562 @@
+<!-- Вкладки редактора -->
+<div style="height: 100%; display: flex; flex-direction: column">
+    <!-- Вкладки -->
+    <div
+        style="
+            display: flex;
+            background: var(--bg-s);
+            border-bottom: 1px solid var(--bd);
+        "
+    >
+        <button
+            id="tabTables"
+            onclick="switchTab('tables')"
+            style="
+                flex: 1;
+                padding: 12px;
+                background: var(--accent);
+                border: none;
+                color: white;
+                cursor: pointer;
+            "
+        >
+            📊 Таблицы (SQL.js)
+        </button>
+        <button
+            id="tabNodes"
+            onclick="switchTab('nodes')"
+            style="
+                flex: 1;
+                padding: 12px;
+                background: var(--bg-s);
+                border: none;
+                color: var(--text-p);
+                cursor: pointer;
+            "
+        >
+            🔧 Узлы (CADannotate)
+        </button>
+    </div>
+
+    <!-- Контейнер контента -->
+    <div
+        id="editorContent"
+        style="flex: 1; overflow: hidden; position: relative"
+    >
+        <!-- Вкладка таблиц -->
+        <div
+            id="tablesTab"
+            style="
+                width: 100%;
+                height: 100%;
+                padding: var(--space-md);
+                overflow: auto;
+            "
+        >
+            <!-- SQL.js редактор из вашего HTML -->
+            <div style="margin-bottom: 20px">
+                <h3 style="margin-bottom: 10px">SQL Редактор</h3>
+                <textarea
+                    id="sqlEditor"
+                    style="
+                        width: 100%;
+                        height: 100px;
+                        background: var(--bg-p);
+                        border: 1px solid var(--bd);
+                        color: var(--text-p);
+                        padding: 10px;
+                        font-family: monospace;
+                        border-radius: 4px;
+                        resize: vertical;
+                    "
+                >
+SELECT * FROM materials WHERE cost > 100;</textarea
+                >
+                <button
+                    onclick="executeSQL()"
+                    style="
+                        margin-top: 10px;
+                        padding: 8px 16px;
+                        background: var(--accent);
+                        color: white;
+                        border: none;
+                        border-radius: 4px;
+                        cursor: pointer;
+                    "
+                >
+                    Выполнить SQL
+                </button>
+            </div>
+
+            <!-- Результаты SQL -->
+            <div
+                id="sqlResults"
+                style="
+                    margin-top: 20px;
+                    border: 1px solid var(--bd);
+                    border-radius: 4px;
+                    overflow: auto;
+                    max-height: 300px;
+                "
+            >
+                <table style="width: 100%; border-collapse: collapse">
+                    <thead style="background: var(--bg-s)">
+                        <tr>
+                            <th
+                                style="
+                                    padding: 8px;
+                                    border: 1px solid var(--bd);
+                                "
+                            >
+                                ID
+                            </th>
+                            <th
+                                style="
+                                    padding: 8px;
+                                    border: 1px solid var(--bd);
+                                "
+                            >
+                                Материал
+                            </th>
+                            <th
+                                style="
+                                    padding: 8px;
+                                    border: 1px solid var(--bd);
+                                "
+                            >
+                                Количество
+                            </th>
+                            <th
+                                style="
+                                    padding: 8px;
+                                    border: 1px solid var(--bd);
+                                "
+                            >
+                                Стоимость
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody id="sqlResultsBody">
+                        <!-- Данные из SQL.js -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Кнопка экспорта в Excel -->
+            <button
+                onclick="exportToExcel()"
+                style="
+                    margin-top: 20px;
+                    padding: 10px 20px;
+                    background: var(--success);
+                    color: white;
+                    border: none;
+                    border-radius: 4px;
+                    cursor: pointer;
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                "
+            >
+                📥 Экспорт в Excel
+            </button>
+        </div>
+
+        <!-- Вкладка узлов -->
+        <div
+            id="nodesTab"
+            style="
+                width: 100%;
+                height: 100%;
+                display: none;
+                padding: var(--space-md);
+            "
+        >
+            <!-- CADannotate редактор узлов -->
+            <div style="margin-bottom: 20px">
+                <h3 style="margin-bottom: 10px">Редактор узлов (JSON граф)</h3>
+                <div style="display: flex; gap: 10px; margin-bottom: 10px">
+                    <button
+                        onclick="addNode()"
+                        style="
+                            padding: 8px 16px;
+                            background: var(--accent);
+                            color: white;
+                            border: none;
+                            border-radius: 4px;
+                            cursor: pointer;
+                        "
+                    >
+                        + Добавить узел
+                    </button>
+                    <button
+                        onclick="saveNodes()"
+                        style="
+                            padding: 8px 16px;
+                            background: var(--save);
+                            color: white;
+                            border: none;
+                            border-radius: 4px;
+                            cursor: pointer;
+                        "
+                    >
+                        💾 Сохранить JSON
+                    </button>
+                </div>
+            </div>
+
+            <!-- Визуализация графа -->
+            <div
+                id="nodesGraph"
+                style="
+                    width: 100%;
+                    height: 300px;
+                    background: var(--bg-p);
+                    border: 1px solid var(--bd);
+                    border-radius: 4px;
+                    position: relative;
+                    overflow: auto;
+                    margin-bottom: 20px;
+                "
+            >
+                <!-- Узлы будут здесь -->
+            </div>
+
+            <!-- JSON редактор -->
+            <div style="margin-top: 20px">
+                <h4 style="margin-bottom: 10px">JSON данные:</h4>
+                <pre
+                    id="nodesJsonEditor"
+                    style="
+                        width: 100%;
+                        height: 200px;
+                        background: var(--bg-p);
+                        border: 1px solid var(--bd);
+                        color: var(--text-p);
+                        padding: 10px;
+                        border-radius: 4px;
+                        overflow: auto;
+                        font-family: monospace;
+                        font-size: 12px;
+                    "
+                >
+{"nodes": [], "connections": []}</pre
+                >
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // SQL.js инициализация
+    let db = null;
+
+    async function initSQL() {
+        // Загрузка SQL.js
+        const script = document.createElement("script");
+        script.src = "https://sql.js.org/dist/sql-wasm.js";
+        script.onload = async () => {
+            const SQL = await window.initSqlJs({
+                locateFile: (file) => `https://sql.js.org/dist/${file}`,
+            });
+
+            // Создаем базу данных
+            db = new SQL.Database();
+
+            // Создаем таблицу материалов
+            db.run(`
+                CREATE TABLE IF NOT EXISTS materials (
+                    id INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    quantity REAL,
+                    unit TEXT,
+                    cost REAL,
+                    category TEXT
+                )
+            `);
+
+            // Заполняем тестовыми данными
+            db.run(`
+                INSERT INTO materials (name, quantity, unit, cost, category) VALUES
+                ('Сталь 45', 12.5, 'кг', 85, 'материал'),
+                ('Алюминий', 8.2, 'кг', 300, 'материал'),
+                ('Краска грунт', 0.8, 'л', 320, 'расходники'),
+                ('Электроды', 2.1, 'кг', 180, 'расходники')
+            `);
+
+            updateSQLResults();
+        };
+        document.head.appendChild(script);
+    }
+
+    function executeSQL() {
+        if (!db) {
+            alert("SQL.js не загружен");
+            return;
+        }
+
+        const sql = document.getElementById("sqlEditor").value;
+        try {
+            const result = db.exec(sql);
+            displaySQLResults(result);
+        } catch (error) {
+            alert("SQL ошибка: " + error.message);
+        }
+    }
+
+    function displaySQLResults(results) {
+        const tbody = document.getElementById("sqlResultsBody");
+        tbody.innerHTML = "";
+
+        if (results.length === 0) {
+            tbody.innerHTML =
+                '<tr><td colspan="4" style="padding: 20px; text-align: center;">Нет данных</td></tr>';
+            return;
+        }
+
+        const columns = results[0].columns;
+        const rows = results[0].values;
+
+        // Заголовок
+        const thead = document.createElement("thead");
+        const headerRow = document.createElement("tr");
+        columns.forEach((col) => {
+            const th = document.createElement("th");
+            th.textContent = col;
+            th.style.padding = "8px";
+            th.style.border = "1px solid var(--bd)";
+            headerRow.appendChild(th);
+        });
+        thead.appendChild(headerRow);
+
+        // Данные
+        rows.forEach((row) => {
+            const tr = document.createElement("tr");
+            row.forEach((cell) => {
+                const td = document.createElement("td");
+                td.textContent = cell;
+                td.style.padding = "8px";
+                td.style.border = "1px solid var(--bd)";
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+    }
+
+    function updateSQLResults() {
+        if (db) {
+            const result = db.exec("SELECT * FROM materials");
+            displaySQLResults(result);
+        }
+    }
+
+    function exportToExcel() {
+        if (!db) {
+            alert("SQL.js не загружен");
+            return;
+        }
+
+        const result = db.exec("SELECT * FROM materials");
+        const csv = result[0].values.map((row) => row.join(",")).join("\n");
+        const blob = new Blob([csv], { type: "text/csv" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "materials_export.csv";
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    // CADannotate узлы
+    let nodes = [];
+
+    function switchTab(tab) {
+        const tablesTab = document.getElementById("tablesTab");
+        const nodesTab = document.getElementById("nodesTab");
+        const tabTablesBtn = document.getElementById("tabTables");
+        const tabNodesBtn = document.getElementById("tabNodes");
+
+        if (tab === "tables") {
+            tablesTab.style.display = "block";
+            nodesTab.style.display = "none";
+            tabTablesBtn.style.background = "var(--accent)";
+            tabNodesBtn.style.background = "var(--bg-s)";
+            window.AppState.currentTab = "tables";
+        } else {
+            tablesTab.style.display = "none";
+            nodesTab.style.display = "block";
+            tabTablesBtn.style.background = "var(--bg-s)";
+            tabNodesBtn.style.background = "var(--accent)";
+            window.AppState.currentTab = "nodes";
+        }
+    }
+
+    function addNode() {
+        const node = {
+            id: "node_" + Date.now(),
+            x: Math.random() * 500,
+            y: Math.random() * 200,
+            label: "Новый узел",
+            type: "operation",
+            properties: {},
+        };
+
+        nodes.push(node);
+        renderNodes();
+        updateNodesJSON();
+    }
+
+    function renderNodes() {
+        const graph = document.getElementById("nodesGraph");
+        graph.innerHTML = "";
+
+        nodes.forEach((node) => {
+            const nodeEl = document.createElement("div");
+            nodeEl.style.cssText = `
+                position: absolute;
+                left: ${node.x}px;
+                top: ${node.y}px;
+                width: 120px;
+                height: 60px;
+                background: ${node.type === "material" ? "var(--t2)" : "var(--t4)"};
+                border-radius: 6px;
+                padding: 10px;
+                cursor: move;
+                user-select: none;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+                color: white;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                font-size: 14px;
+            `;
+            nodeEl.textContent = node.label;
+            nodeEl.dataset.id = node.id;
+
+            // Drag & Drop
+            nodeEl.addEventListener("mousedown", startDrag);
+
+            graph.appendChild(nodeEl);
+        });
+    }
+
+    function startDrag(e) {
+        const nodeId = e.target.dataset.id;
+        const node = nodes.find((n) => n.id === nodeId);
+        if (!node) return;
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const startNodeX = node.x;
+        const startNodeY = node.y;
+
+        function onMouseMove(e) {
+            node.x = startNodeX + (e.clientX - startX);
+            node.y = startNodeY + (e.clientY - startY);
+            renderNodes();
+        }
+
+        function onMouseUp() {
+            document.removeEventListener("mousemove", onMouseMove);
+            document.removeEventListener("mouseup", onMouseUp);
+            updateNodesJSON();
+        }
+
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
+    }
+
+    function updateNodesJSON() {
+        const jsonEditor = document.getElementById("nodesJsonEditor");
+        const jsonData = {
+            nodes: nodes,
+            connections: [],
+            metadata: {
+                generated: new Date().toISOString(),
+                totalNodes: nodes.length,
+            },
+        };
+        jsonEditor.textContent = JSON.stringify(jsonData, null, 2);
+    }
+
+    function saveNodes() {
+        const jsonData = JSON.parse(
+            document.getElementById("nodesJsonEditor").textContent,
+        );
+        const blob = new Blob([JSON.stringify(jsonData, null, 2)], {
+            type: "application/json",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "nodes_graph.json";
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    // Инициализация
+    document.addEventListener("DOMContentLoaded", () => {
+        initSQL();
+        switchTab("tables");
+
+        // Обработка результатов анализа
+        window.addEventListener("analysis_result", (e) => {
+            const data = e.detail;
+
+            if (data.analysis_type === "cost") {
+                switchTab("tables");
+                // Добавляем данные в SQL таблицу
+                if (db) {
+                    // Парсим данные из ИИ и добавляем в БД
+                    const materials = parseCostAnalysis(data.result);
+                    materials.forEach((mat) => {
+                        db.run(
+                            "INSERT INTO materials (name, quantity, unit, cost) VALUES (?, ?, ?, ?)",
+                            [mat.name, mat.quantity, mat.unit, mat.cost],
+                        );
+                    });
+                    updateSQLResults();
+                }
+            } else if (data.analysis_type === "process") {
+                switchTab("nodes");
+                // Создаем узлы на основе техпроцесса
+                const operations = parseProcessAnalysis(data.result);
+                nodes = operations.map((op, i) => ({
+                    id: "op_" + i,
+                    x: 100 + i * 150,
+                    y: 100,
+                    label: op.name,
+                    type: "operation",
+                    properties: op,
+                }));
+                renderNodes();
+                updateNodesJSON();
+            }
+        });
+    });
+
+    function parseCostAnalysis(text) {
+        // Парсинг ответа ИИ в структурированные данные
+        // Реальная реализация будет более сложной
+        return [
+            { name: "Сталь 45", quantity: 12.5, unit: "кг", cost: 1062 },
+            { name: "Алюминий", quantity: 8.2, unit: "кг", cost: 2460 },
+        ];
+    }
+
+    function parseProcessAnalysis(text) {
+        return [
+            {
+                name: "Резка заготовки",
+                time: "0.5 ч",
+                equipment: "Ленточнопильный станок",
+            },
+            {
+                name: "Токарная обработка",
+                time: "1.5 ч",
+                equipment: "Токарный станок 1К62",
+            },
+        ];
+    }
+</script>

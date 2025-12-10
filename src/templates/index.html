@@ -1,10 +1,9 @@
-<!-- src/templates/base.html -->
 <!doctype html>
-<html lang="en">
+<html lang="ru">
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>CAD Assistant v2.0</title>
+        <title>CAD Assistant v3.0</title>
 
         <!-- Стили из CADannotate -->
         <style>
@@ -21,6 +20,14 @@
                 --success: #10b981;
                 --warn: #f59e0b;
                 --info: #60a5fa;
+                --t1: #64748b;
+                --t2: #3b82f6;
+                --t3: #ef4444;
+                --t4: #10b981;
+                --t5: #f59e0b;
+                --t6: #8b5cf6;
+                --t7: #06b6d4;
+                --t8: #f97316;
                 --space-xs: 8px;
                 --space-sm: 12px;
                 --space-md: 16px;
@@ -40,14 +47,14 @@
                 overflow: hidden;
             }
 
-            /* Основной контейнер */
+            /* 4-панельная структура */
             .app-container {
                 display: flex;
                 height: 100vh;
                 width: 100vw;
             }
 
-            /* Левая панель (чертежи) */
+            /* Левая панель - чертежи */
             .left-panel {
                 width: 120px;
                 background: var(--bg-s);
@@ -56,7 +63,7 @@
                 flex-direction: column;
                 transition: width 0.3s ease;
                 overflow: hidden;
-                min-width: 40px;
+                position: relative;
             }
 
             .left-panel.collapsed {
@@ -69,10 +76,10 @@
                 display: flex;
                 flex-direction: column;
                 min-width: 0;
-                overflow: hidden;
+                background: var(--bg-p);
             }
 
-            /* Правая панель (ИИ-агент) */
+            /* Правая панель - чат */
             .right-panel {
                 width: 400px;
                 background: var(--bg-s);
@@ -81,7 +88,6 @@
                 flex-direction: column;
                 transition: width 0.3s ease;
                 overflow: hidden;
-                min-width: 40px;
             }
 
             .right-panel.collapsed {
@@ -94,8 +100,7 @@
                 background: transparent;
                 cursor: col-resize;
                 position: relative;
-                z-index: 100;
-                transition: background 0.2s;
+                z-index: 10;
             }
 
             .resizer:hover {
@@ -107,8 +112,7 @@
                 background: transparent;
                 cursor: row-resize;
                 position: relative;
-                z-index: 100;
-                transition: background 0.2s;
+                z-index: 10;
             }
 
             .resizer-horizontal:hover {
@@ -119,7 +123,7 @@
             .panel-toggle {
                 position: absolute;
                 top: 10px;
-                z-index: 200;
+                z-index: 100;
                 background: var(--bg-c);
                 border: 1px solid var(--bd);
                 border-radius: 4px;
@@ -131,7 +135,6 @@
                 cursor: pointer;
                 font-size: 14px;
                 color: var(--text-p);
-                transition: all 0.3s ease;
             }
 
             .left-toggle {
@@ -141,122 +144,37 @@
             .right-toggle {
                 right: 10px;
             }
-
-            .left-panel.collapsed + .resizer + .center-area .left-toggle {
-                left: -20px;
-            }
-
-            /* Общие стили для кнопок */
-            .btn {
-                padding: var(--space-xs) var(--space-sm);
-                border: none;
-                border-radius: 4px;
-                font-size: 14px;
-                cursor: pointer;
-                background: #374151;
-                color: white;
-                transition: all 0.2s;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 6px;
-            }
-
-            .btn:hover {
-                background: #4b5563;
-            }
-
-            .btn-primary {
-                background: var(--accent);
-            }
-
-            .btn-primary:hover {
-                background: #0f766e;
-            }
-
-            /* Иконки */
-            .icon {
-                display: inline-block;
-                width: 16px;
-                height: 16px;
-                background: currentColor;
-                mask-size: contain;
-                mask-repeat: no-repeat;
-                mask-position: center;
-            }
-
-            .icon-arrow-left {
-                mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z'/%3E%3C/svg%3E");
-            }
-
-            .icon-arrow-right {
-                mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z'/%3E%3C/svg%3E");
-            }
-
-            .icon-plus {
-                mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z'/%3E%3C/svg%3E");
-            }
-
-            .icon-chat {
-                mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z'/%3E%3C/svg%3E");
-            }
-
-            .icon-drawing {
-                mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z'/%3E%3C/svg%3E");
-            }
-
-            .hidden {
-                display: none !important;
-            }
-
-            ::-webkit-scrollbar {
-                width: 8px;
-                height: 8px;
-            }
-
-            ::-webkit-scrollbar-track {
-                background: var(--bg-p);
-            }
-
-            ::-webkit-scrollbar-thumb {
-                background: var(--bd);
-                border-radius: 4px;
-            }
-
-            ::-webkit-scrollbar-thumb:hover {
-                background: var(--text-s);
-            }
         </style>
     </head>
     <body>
         <div class="app-container">
-            <!-- Левая панель (чертежи) -->
+            <!-- Левая панель: Чертежи -->
             <div class="left-panel" id="leftPanel">
-                {% include "left_panel.html" %}
+                {% include "components/left_panel.html" %}
             </div>
 
             <div class="resizer" id="leftResizer"></div>
 
             <!-- Центральная область -->
             <div class="center-area">
-                <!-- Центр-верх: Чертеж с панорамированием/масштабированием -->
-                <div class="drawing-container" id="drawingContainer">
-                    {% include "center_top.html" %}
+                <!-- Центр-верх: Чертеж с панорамированием -->
+                <div class="center-top" id="centerTop">
+                    {% include "components/center_top.html" %}
                 </div>
 
                 <div class="resizer-horizontal" id="centerResizer"></div>
 
-                <!-- Центр-низ: Редактор (таблицы/узлы) -->
-                <div class="editor-container" id="editorContainer">
-                    {% include "center_bottom.html" %}
+                <!-- Центр-низ: Редакторы -->
+                <div class="center-bottom" id="centerBottom">
+                    {% include "components/center_bottom.html" %}
                 </div>
             </div>
 
             <div class="resizer" id="rightResizer"></div>
 
-            <!-- Правая панель (ИИ-агент) -->
+            <!-- Правая панель: Чат с ИИ-агентом -->
             <div class="right-panel" id="rightPanel">
-                {% include "right_panel.html" %}
+                {% include "components/right_panel.html" %}
             </div>
         </div>
 
@@ -266,164 +184,120 @@
             id="leftToggle"
             onclick="toggleLeftPanel()"
         >
-            <span class="icon icon-arrow-left" id="leftToggleIcon"></span>
+            ◀
         </button>
-
         <button
             class="panel-toggle right-toggle"
             id="rightToggle"
             onclick="toggleRightPanel()"
         >
-            <span class="icon icon-arrow-right" id="rightToggleIcon"></span>
+            ▶
         </button>
 
-        <!-- Глобальный скрипт -->
-        <script src="/static/js/app-state.js"></script>
-
+        <!-- WebSocket для real-time обновлений -->
         <script>
             // Глобальное состояние приложения
-            window.appState = {
+            window.AppState = {
+                currentSessionId: null,
+                currentDrawing: null,
+                currentTab: "tables",
                 leftPanelCollapsed: false,
                 rightPanelCollapsed: false,
-                currentDrawing: null,
-                currentEditorTab: "tables",
-                drawings: [],
+                ws: null,
+
+                init() {
+                    // Запускаем сессию
+                    this.startSession();
+                    // Подключаем WebSocket
+                    this.connectWebSocket();
+                },
+
+                async startSession() {
+                    const response = await fetch("/api/start_session", {
+                        method: "POST",
+                    });
+                    const data = await response.json();
+                    this.currentSessionId = data.session_id;
+                },
+
+                connectWebSocket() {
+                    this.ws = new WebSocket(`ws://${window.location.host}/ws`);
+
+                    this.ws.onmessage = (event) => {
+                        const data = JSON.parse(event.data);
+                        this.handleWebSocketMessage(data);
+                    };
+
+                    this.ws.onopen = () => {
+                        console.log("WebSocket connected");
+                    };
+                },
+
+                handleWebSocketMessage(data) {
+                    // Обработка сообщений от сервера
+                    switch (data.type) {
+                        case "chat_message":
+                            window.dispatchEvent(
+                                new CustomEvent("chat_message", {
+                                    detail: data,
+                                }),
+                            );
+                            break;
+                        case "analysis_result":
+                            window.dispatchEvent(
+                                new CustomEvent("analysis_result", {
+                                    detail: data,
+                                }),
+                            );
+                            break;
+                        case "drawing_processed":
+                            window.dispatchEvent(
+                                new CustomEvent("drawing_processed", {
+                                    detail: data,
+                                }),
+                            );
+                            break;
+                    }
+                },
             };
 
-            // Переключение левой панели
+            // Инициализация при загрузке
+            document.addEventListener("DOMContentLoaded", () => {
+                window.AppState.init();
+
+                // Установка размеров по умолчанию
+                document.getElementById("centerTop").style.height = "60%";
+                document.getElementById("centerBottom").style.height = "40%";
+            });
+
+            // Сворачивание панелей
             function toggleLeftPanel() {
                 const panel = document.getElementById("leftPanel");
-                const toggle = document.getElementById("leftToggleIcon");
-
-                appState.leftPanelCollapsed = !appState.leftPanelCollapsed;
+                const toggle = document.getElementById("leftToggle");
+                window.AppState.leftPanelCollapsed =
+                    !window.AppState.leftPanelCollapsed;
                 panel.classList.toggle(
                     "collapsed",
-                    appState.leftPanelCollapsed,
+                    window.AppState.leftPanelCollapsed,
                 );
-                toggle.style.transform = appState.leftPanelCollapsed
-                    ? "rotate(180deg)"
-                    : "rotate(0)";
+                toggle.textContent = window.AppState.leftPanelCollapsed
+                    ? "▶"
+                    : "◀";
             }
 
-            // Переключение правой панели
             function toggleRightPanel() {
                 const panel = document.getElementById("rightPanel");
-                const toggle = document.getElementById("rightToggleIcon");
-
-                appState.rightPanelCollapsed = !appState.rightPanelCollapsed;
+                const toggle = document.getElementById("rightToggle");
+                window.AppState.rightPanelCollapsed =
+                    !window.AppState.rightPanelCollapsed;
                 panel.classList.toggle(
                     "collapsed",
-                    appState.rightPanelCollapsed,
+                    window.AppState.rightPanelCollapsed,
                 );
-                toggle.style.transform = appState.rightPanelCollapsed
-                    ? "rotate(180deg)"
-                    : "rotate(0)";
+                toggle.textContent = window.AppState.rightPanelCollapsed
+                    ? "◀"
+                    : "▶";
             }
-
-            // Ресайзеры
-            function setupResizers() {
-                const leftResizer = document.getElementById("leftResizer");
-                const rightResizer = document.getElementById("rightResizer");
-                const centerResizer = document.getElementById("centerResizer");
-
-                let isResizing = false;
-                let currentResizer = null;
-                let startX,
-                    startY,
-                    startLeftWidth,
-                    startRightWidth,
-                    startTopHeight;
-
-                // Ресайзер левой панели
-                leftResizer.addEventListener("mousedown", (e) => {
-                    isResizing = true;
-                    currentResizer = "left";
-                    startX = e.clientX;
-                    startLeftWidth =
-                        document.getElementById("leftPanel").offsetWidth;
-                    document.body.style.cursor = "col-resize";
-                    e.preventDefault();
-                });
-
-                // Ресайзер правой панели
-                rightResizer.addEventListener("mousedown", (e) => {
-                    isResizing = true;
-                    currentResizer = "right";
-                    startX = e.clientX;
-                    startRightWidth =
-                        document.getElementById("rightPanel").offsetWidth;
-                    document.body.style.cursor = "col-resize";
-                    e.preventDefault();
-                });
-
-                // Ресайзер центра (вертикальный)
-                centerResizer.addEventListener("mousedown", (e) => {
-                    isResizing = true;
-                    currentResizer = "center";
-                    startY = e.clientY;
-                    startTopHeight =
-                        document.getElementById(
-                            "drawingContainer",
-                        ).offsetHeight;
-                    document.body.style.cursor = "row-resize";
-                    e.preventDefault();
-                });
-
-                document.addEventListener("mousemove", (e) => {
-                    if (!isResizing) return;
-
-                    if (currentResizer === "left") {
-                        const delta = e.clientX - startX;
-                        const newWidth = Math.max(
-                            100,
-                            Math.min(300, startLeftWidth + delta),
-                        );
-                        document.getElementById("leftPanel").style.width =
-                            newWidth + "px";
-                    } else if (currentResizer === "right") {
-                        const delta = startX - e.clientX;
-                        const newWidth = Math.max(
-                            300,
-                            Math.min(600, startRightWidth + delta),
-                        );
-                        document.getElementById("rightPanel").style.width =
-                            newWidth + "px";
-                    } else if (currentResizer === "center") {
-                        const delta = e.clientY - startY;
-                        const newTopHeight = Math.max(
-                            100,
-                            Math.min(
-                                window.innerHeight - 200,
-                                startTopHeight + delta,
-                            ),
-                        );
-                        const newBottomHeight =
-                            window.innerHeight - newTopHeight - 6;
-
-                        document.getElementById(
-                            "drawingContainer",
-                        ).style.height = newTopHeight + "px";
-                        document.getElementById(
-                            "editorContainer",
-                        ).style.height = newBottomHeight + "px";
-                    }
-                });
-
-                document.addEventListener("mouseup", () => {
-                    isResizing = false;
-                    document.body.style.cursor = "";
-                });
-            }
-
-            // Инициализация
-            document.addEventListener("DOMContentLoaded", () => {
-                setupResizers();
-
-                // Инициализация размеров
-                document.getElementById("drawingContainer").style.height =
-                    "60%";
-                document.getElementById("editorContainer").style.height = "40%";
-            });
         </script>
     </body>
 </html>
