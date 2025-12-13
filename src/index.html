@@ -3,8 +3,25 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>CADread - Анализ чертежей</title>
+        <title>CADread - AI анализ инженерных чертежей</title>
+
+        <!-- Библиотеки -->
+        <link
+            href="https://cdn.jsdelivr.net/npm/jspreadsheet-ce@latest/dist/jspreadsheet.css"
+            rel="stylesheet"
+        />
+        <link
+            href="https://cdn.jsdelivr.net/npm/jsuites@latest/dist/jsuites.css"
+            rel="stylesheet"
+        />
+        <script src="https://cdn.jsdelivr.net/npm/jspreadsheet-ce@latest/dist/jspreadsheet.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/jsuites@latest/dist/jsuites.js"></script>
+
+        <!-- Markdown парсер для форматирования -->
+        <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
         <style>
+            /* ОСНОВНЫЕ СТИЛИ */
             * {
                 margin: 0;
                 padding: 0;
@@ -12,66 +29,112 @@
             }
 
             body {
-                font-family: system-ui, sans-serif;
-                background: #0f172a;
-                color: #f8fafc;
+                font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+                background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+                color: #f1f5f9;
                 height: 100vh;
                 overflow: hidden;
+                line-height: 1.6;
             }
 
+            /* КОНТЕЙНЕР ПРИЛОЖЕНИЯ */
             .app-container {
                 display: flex;
                 height: 100vh;
                 width: 100vw;
+                gap: 1px;
+                background: #334155;
             }
 
-            /* ЛЕВАЯ ПАНЕЛЬ */
+            /* ЛЕВАЯ ПАНЕЛЬ - ЧЕРТЕЖИ */
             .left-panel {
-                width: 280px;
+                width: 320px;
                 background: #1e293b;
                 display: flex;
                 flex-direction: column;
-                border-right: 1px solid #334155;
+                border-right: 1px solid #475569;
+                min-width: 320px;
             }
 
             .panel-header {
                 padding: 20px;
+                background: #0f172a;
                 border-bottom: 1px solid #334155;
             }
 
             .panel-header h2 {
                 font-size: 18px;
-                margin-bottom: 15px;
+                font-weight: 600;
                 color: #e2e8f0;
+                margin-bottom: 15px;
                 display: flex;
                 align-items: center;
-                gap: 8px;
+                gap: 10px;
             }
 
             .btn {
-                display: block;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
                 width: 100%;
-                padding: 12px;
-                background: #0d9488;
+                padding: 12px 16px;
+                background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
                 color: white;
                 border: none;
                 border-radius: 8px;
                 font-size: 14px;
                 font-weight: 500;
                 cursor: pointer;
-                transition: background 0.2s;
-                text-align: center;
+                transition: all 0.3s ease;
                 margin-bottom: 10px;
             }
 
             .btn:hover {
-                background: #0f766e;
+                background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+                transform: translateY(-1px);
+                box-shadow: 0 4px 12px rgba(13, 148, 136, 0.3);
             }
 
-            .drawings-list {
+            .btn-secondary {
+                background: #334155;
+                border: 1px solid #475569;
+            }
+
+            .btn-secondary:hover {
+                background: #475569;
+                border-color: #64748b;
+                transform: translateY(-1px);
+                box-shadow: 0 4px 12px rgba(100, 116, 139, 0.3);
+            }
+
+            .btn-small {
+                padding: 8px 12px;
+                font-size: 13px;
+                width: auto;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            .btn-danger {
+                background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            }
+
+            .btn-danger:hover {
+                background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%);
+            }
+
+            .drawings-container {
                 flex: 1;
                 overflow-y: auto;
                 padding: 15px;
+            }
+
+            .drawings-list {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
             }
 
             .drawing-item {
@@ -79,189 +142,344 @@
                 border: 1px solid #475569;
                 border-radius: 8px;
                 padding: 12px;
-                margin-bottom: 10px;
                 cursor: pointer;
-                transition: all 0.2s;
+                transition: all 0.3s ease;
                 position: relative;
             }
 
             .drawing-item:hover {
                 border-color: #0d9488;
                 background: #3c4b66;
+                transform: translateX(2px);
             }
 
-            .drawing-item.active {
+            .drawing-item.selected {
                 border-color: #0d9488;
                 background: rgba(13, 148, 136, 0.15);
+                box-shadow: 0 0 0 1px #0d9488;
+            }
+
+            .drawing-info {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin-bottom: 8px;
+            }
+
+            .drawing-icon {
+                font-size: 20px;
+                color: #0d9488;
             }
 
             .drawing-name {
                 font-weight: 500;
                 font-size: 14px;
-                margin-bottom: 4px;
+                color: #e2e8f0;
+                flex: 1;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-                padding-right: 20px;
             }
 
-            .drawing-info {
+            .drawing-size {
                 font-size: 12px;
                 color: #94a3b8;
-                display: flex;
-                justify-content: space-between;
+                background: rgba(148, 163, 184, 0.1);
+                padding: 2px 6px;
+                border-radius: 4px;
             }
 
             .drawing-checkbox {
                 position: absolute;
                 top: 12px;
                 right: 12px;
-                width: 16px;
-                height: 16px;
+                width: 18px;
+                height: 18px;
                 cursor: pointer;
+                accent-color: #0d9488;
             }
 
-            /* ЦЕНТРАЛЬНАЯ ОБЛАСТЬ */
-            .center-area {
-                flex: 1;
-                display: flex;
-                flex-direction: column;
-                min-width: 0;
-            }
-
-            .drawing-viewer {
-                height: 60%;
-                background: #1e293b;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                padding: 20px;
-                position: relative;
-            }
-
-            .no-drawing {
-                text-align: center;
-                color: #64748b;
-            }
-
-            .no-drawing .icon {
-                font-size: 64px;
-                margin-bottom: 10px;
-                opacity: 0.5;
-            }
-
-            .drawing-image {
-                max-width: 100%;
-                max-height: 100%;
-                border-radius: 8px;
-                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-            }
-
-            /* ОБЛАСТЬ ТАБЛИЦ */
-            .tables-area {
-                height: 40%;
-                background: #1e293b;
+            .selection-info {
+                padding: 12px 15px;
+                background: rgba(13, 148, 136, 0.1);
                 border-top: 1px solid #334155;
-                display: flex;
-                flex-direction: column;
-            }
-
-            .tabs {
-                display: flex;
-                border-bottom: 1px solid #334155;
-                background: #1e293b;
-            }
-
-            .tab {
-                padding: 12px 20px;
-                background: none;
-                border: none;
-                color: #94a3b8;
-                cursor: pointer;
-                font-size: 14px;
-                position: relative;
-            }
-
-            .tab:hover {
-                color: #e2e8f0;
-            }
-
-            .tab.active {
-                color: #0d9488;
-            }
-
-            .tab.active::after {
-                content: "";
-                position: absolute;
-                bottom: -1px;
-                left: 0;
-                right: 0;
-                height: 2px;
-                background: #0d9488;
-            }
-
-            .tab-content {
-                flex: 1;
-                overflow-y: auto;
-                padding: 20px;
-            }
-
-            .data-table {
-                width: 100%;
-                border-collapse: collapse;
-            }
-
-            .data-table th {
-                background: #334155;
-                color: #e2e8f0;
-                font-weight: 600;
-                text-align: left;
-                padding: 12px;
-                border: 1px solid #475569;
-                font-size: 13px;
-            }
-
-            .data-table td {
-                padding: 10px 12px;
-                border: 1px solid #475569;
                 font-size: 13px;
                 color: #cbd5e1;
-            }
-
-            /* ПРАВАЯ ПАНЕЛЬ */
-            .right-panel {
-                width: 360px;
-                background: #1e293b;
-                display: flex;
-                flex-direction: column;
-                border-left: 1px solid #334155;
-            }
-
-            .chat-header {
-                padding: 20px;
-                border-bottom: 1px solid #334155;
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
             }
 
-            .chat-header h2 {
+            /* ЦЕНТРАЛЬНАЯ ПАНЕЛЬ */
+            .center-panel {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                background: #1e293b;
+                min-width: 0;
+                overflow: hidden;
+            }
+
+            /* ПРОСМОТР ЧЕРТЕЖА */
+            .drawing-viewer {
+                height: 50vh;
+                background: #0f172a;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                position: relative;
+                border-bottom: 1px solid #334155;
+            }
+
+            .viewer-controls {
+                position: absolute;
+                top: 15px;
+                right: 15px;
+                display: flex;
+                gap: 8px;
+                z-index: 10;
+            }
+
+            .viewer-controls button {
+                background: rgba(30, 41, 59, 0.9);
+                border: 1px solid #475569;
+                color: #cbd5e1;
+                width: 36px;
+                height: 36px;
+                border-radius: 6px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                transition: all 0.2s;
+            }
+
+            .viewer-controls button:hover {
+                background: #475569;
+                color: white;
+                border-color: #64748b;
+            }
+
+            .no-drawing {
+                text-align: center;
+                padding: 40px;
+            }
+
+            .no-drawing .icon {
+                font-size: 64px;
+                color: #475569;
+                margin-bottom: 20px;
+                opacity: 0.5;
+            }
+
+            .no-drawing h3 {
                 font-size: 18px;
-                color: #e2e8f0;
+                color: #94a3b8;
+                margin-bottom: 10px;
+            }
+
+            .no-drawing p {
+                font-size: 14px;
+                color: #64748b;
+                max-width: 300px;
+                margin: 0 auto;
+            }
+
+            .drawing-image {
+                max-width: 90%;
+                max-height: 90%;
+                border-radius: 8px;
+                box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+                object-fit: contain;
+                transition: transform 0.3s ease;
+            }
+
+            .drawing-counter {
+                position: absolute;
+                bottom: 15px;
+                right: 15px;
+                background: rgba(0, 0, 0, 0.7);
+                color: white;
+                padding: 6px 12px;
+                border-radius: 20px;
+                font-size: 13px;
+                font-weight: 500;
+            }
+
+            /* ТАБЛИЦЫ И РЕДАКТОР */
+            .tables-container {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                background: #1e293b;
+                overflow: hidden;
+            }
+
+            .tabs-header {
+                display: flex;
+                background: #0f172a;
+                border-bottom: 1px solid #334155;
+                padding: 0;
+                overflow-x: auto;
+                flex-wrap: nowrap;
+            }
+
+            .tabs-header::-webkit-scrollbar {
+                height: 4px;
+            }
+
+            .tab {
+                padding: 15px 20px;
+                background: none;
+                border: none;
+                color: #94a3b8;
+                font-size: 14px;
+                font-weight: 500;
+                cursor: pointer;
+                position: relative;
+                transition: all 0.3s ease;
+                border-bottom: 2px solid transparent;
+                white-space: nowrap;
                 display: flex;
                 align-items: center;
                 gap: 8px;
+                min-width: fit-content;
             }
 
-            .stop-btn {
-                background: #ef4444;
-                color: white;
+            .tab:hover {
+                color: #e2e8f0;
+                background: rgba(255, 255, 255, 0.05);
+            }
+
+            .tab.active {
+                color: #0d9488;
+                border-bottom-color: #0d9488;
+                background: rgba(13, 148, 136, 0.1);
+            }
+
+            .tab-close {
+                background: none;
                 border: none;
-                padding: 6px 12px;
-                border-radius: 6px;
-                font-size: 12px;
+                color: #94a3b8;
                 cursor: pointer;
-                display: none;
+                font-size: 18px;
+                width: 20px;
+                height: 20px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                border-radius: 3px;
+                transition: all 0.2s;
+                padding: 0;
+                line-height: 1;
+            }
+
+            .tab-close:hover {
+                background: rgba(239, 68, 68, 0.2);
+                color: #ef4444;
+            }
+
+            .tabs-content {
+                flex: 1;
+                overflow: hidden;
+                position: relative;
+            }
+
+            .tab-pane {
+                position: absolute;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                display: flex;
+                flex-direction: column;
+                background: #1e293b;
+                overflow: hidden;
+            }
+
+            /* РЕДАКТОР ТАБЛИЦ */
+            .editor-controls {
+                padding: 15px 20px;
+                background: #0f172a;
+                border-bottom: 1px solid #334155;
+                display: flex;
+                gap: 10px;
+                flex-wrap: wrap;
+                align-items: center;
+            }
+
+            .sql-input {
+                flex: 1;
+                min-width: 200px;
+                max-width: 400px;
+                padding: 10px 12px;
+                background: #334155;
+                border: 1px solid #475569;
+                border-radius: 6px;
+                color: #f1f5f9;
+                font-family: "Monaco", "Menlo", "Ubuntu Mono", monospace;
+                font-size: 13px;
+                transition: all 0.3s ease;
+            }
+
+            .sql-input:focus {
+                outline: none;
+                border-color: #0d9488;
+                box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.2);
+            }
+
+            .spreadsheet-wrapper {
+                flex: 1;
+                overflow: auto;
+                padding: 20px;
+                background: #1e293b;
+            }
+
+            /* ПРАВАЯ ПАНЕЛЬ - ЧАТ */
+            .right-panel {
+                width: 350px;
+                background: #1e293b;
+                display: flex;
+                flex-direction: column;
+                border-left: 1px solid #475569;
+                min-width: 350px;
+            }
+
+            .chat-header {
+                padding: 20px;
+                background: #0f172a;
+                border-bottom: 1px solid #334155;
+            }
+
+            .chat-header h2 {
+                font-size: 18px;
+                font-weight: 600;
+                color: #e2e8f0;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin-bottom: 10px;
+            }
+
+            .chat-controls {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin-top: 10px;
+            }
+
+            .chat-controls label {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                font-size: 13px;
+                color: #cbd5e1;
+                cursor: pointer;
+            }
+
+            .chat-controls input[type="checkbox"] {
+                cursor: pointer;
+                accent-color: #0d9488;
             }
 
             .chat-messages {
@@ -270,14 +488,14 @@
                 padding: 20px;
                 display: flex;
                 flex-direction: column;
-                gap: 12px;
+                gap: 16px;
             }
 
             .message {
                 max-width: 85%;
                 padding: 12px 16px;
                 border-radius: 12px;
-                line-height: 1.4;
+                line-height: 1.5;
                 word-wrap: break-word;
                 animation: fadeIn 0.3s ease;
             }
@@ -285,7 +503,7 @@
             @keyframes fadeIn {
                 from {
                     opacity: 0;
-                    transform: translateY(5px);
+                    transform: translateY(10px);
                 }
                 to {
                     opacity: 1;
@@ -294,225 +512,842 @@
             }
 
             .message-user {
-                background: #0d9488;
+                background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+                color: white;
                 align-self: flex-end;
                 border-bottom-right-radius: 4px;
-                color: white;
             }
 
             .message-ai {
                 background: #334155;
+                color: #f1f5f9;
                 align-self: flex-start;
                 border-bottom-left-radius: 4px;
-                color: #f1f5f9;
+                border: 1px solid #475569;
             }
 
             .message-ai.typing {
-                position: relative;
-                min-height: 24px;
                 display: flex;
                 align-items: center;
+                gap: 8px;
+                min-height: 50px;
             }
 
-            .message-ai.typing::after {
-                content: "▋";
-                animation: blink 1s infinite;
-                margin-left: 4px;
+            .typing-indicator {
+                display: flex;
+                gap: 4px;
             }
 
-            @keyframes blink {
+            .typing-indicator span {
+                width: 6px;
+                height: 6px;
+                background: #94a3b8;
+                border-radius: 50%;
+                animation: typing 1.4s infinite;
+            }
+
+            .typing-indicator span:nth-child(2) {
+                animation-delay: 0.2s;
+            }
+
+            .typing-indicator span:nth-child(3) {
+                animation-delay: 0.4s;
+            }
+
+            @keyframes typing {
                 0%,
-                50% {
+                60%,
+                100% {
+                    transform: translateY(0);
+                    opacity: 0.4;
+                }
+                30% {
+                    transform: translateY(-4px);
                     opacity: 1;
                 }
-                51%,
-                100% {
-                    opacity: 0;
-                }
+            }
+
+            /* СТИЛИ ДЛЯ РАССУЖДЕНИЙ */
+            .reasoning-container {
+                background: rgba(245, 158, 11, 0.1);
+                border-left: 3px solid #f59e0b;
+                border-radius: 6px;
+                padding: 12px 16px;
+                margin: 10px 0;
+                font-size: 13px;
+                color: #cbd5e1;
+                transition: all 0.3s ease;
+                max-height: 200px;
+                overflow-y: auto;
+            }
+
+            .reasoning-container.collapsed {
+                max-height: 40px;
+                overflow: hidden;
+                cursor: pointer;
+            }
+
+            .reasoning-container.collapsed:hover {
+                background: rgba(245, 158, 11, 0.15);
+            }
+
+            .reasoning-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                margin-bottom: 8px;
+                font-weight: 600;
+                color: #f59e0b;
+            }
+
+            .reasoning-toggle {
+                background: none;
+                border: none;
+                color: #94a3b8;
+                cursor: pointer;
+                font-size: 12px;
+                padding: 2px 8px;
+                border-radius: 4px;
+                transition: all 0.2s;
+            }
+
+            .reasoning-toggle:hover {
+                background: rgba(255, 255, 255, 0.1);
+                color: white;
+            }
+
+            .reasoning-content {
+                line-height: 1.5;
+                white-space: pre-wrap;
+                font-family: "Monaco", "Menlo", "Ubuntu Mono", monospace;
+            }
+
+            .token-thinking {
+                color: #f59e0b;
+                background: rgba(245, 158, 11, 0.1);
+                padding: 0 2px;
+                border-radius: 2px;
+            }
+
+            .chat-input-area {
+                padding: 20px;
+                border-top: 1px solid #334155;
+                background: #0f172a;
             }
 
             .chat-input {
-                padding: 20px;
-                border-top: 1px solid #334155;
-            }
-
-            .chat-input textarea {
                 width: 100%;
+                min-height: 60px;
+                max-height: 120px;
+                padding: 12px;
                 background: #334155;
                 border: 1px solid #475569;
                 border-radius: 8px;
-                padding: 12px;
                 color: #f1f5f9;
                 font-size: 14px;
-                resize: none;
                 font-family: inherit;
+                resize: none;
+                transition: all 0.3s ease;
                 margin-bottom: 10px;
-                min-height: 60px;
-                max-height: 120px;
             }
 
-            .chat-input textarea:focus {
+            .chat-input:focus {
                 outline: none;
                 border-color: #0d9488;
+                box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.2);
+            }
+
+            .chat-input::placeholder {
+                color: #94a3b8;
             }
 
             /* СТАТУС БАР */
             .status-bar {
                 position: fixed;
-                bottom: 10px;
-                right: 10px;
-                background: #1e293b;
+                bottom: 15px;
+                right: 15px;
+                background: rgba(15, 23, 42, 0.95);
                 border: 1px solid #334155;
-                border-radius: 6px;
-                padding: 6px 12px;
+                border-radius: 8px;
+                padding: 8px 16px;
                 font-size: 12px;
-                color: #94a3b8;
+                color: #cbd5e1;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                backdrop-filter: blur(10px);
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
                 z-index: 1000;
             }
 
+            .status-indicator {
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: #94a3b8;
+            }
+
+            .status-indicator.connected {
+                background: #10b981;
+                box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+            }
+
+            .status-indicator.error {
+                background: #ef4444;
+                box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
+            }
+
+            .status-indicator.processing {
+                background: #f59e0b;
+                box-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
+                animation: pulse 2s infinite;
+            }
+
+            @keyframes pulse {
+                0%,
+                100% {
+                    opacity: 1;
+                }
+                50% {
+                    opacity: 0.5;
+                }
+            }
+
+            /* УТИЛИТЫ */
             .hidden {
                 display: none !important;
             }
 
+            .loading {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 10px;
+                color: #94a3b8;
+            }
+
+            .loading::after {
+                content: "";
+                width: 16px;
+                height: 16px;
+                border: 2px solid #475569;
+                border-top-color: #0d9488;
+                border-radius: 50%;
+                animation: spin 1s linear infinite;
+            }
+
+            @keyframes spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            /* ТАБЛИЦА ДАННЫХ */
+            .data-table {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: 13px;
+            }
+
+            .data-table th {
+                background: #0f172a;
+                color: #e2e8f0;
+                font-weight: 600;
+                text-align: left;
+                padding: 12px 16px;
+                border-bottom: 2px solid #334155;
+                position: sticky;
+                top: 0;
+                z-index: 10;
+            }
+
+            .data-table td {
+                padding: 10px 16px;
+                border-bottom: 1px solid #334155;
+                color: #cbd5e1;
+            }
+
+            .data-table tr:hover td {
+                background: rgba(255, 255, 255, 0.05);
+            }
+
+            .data-table input {
+                width: 100%;
+                background: transparent;
+                border: none;
+                color: inherit;
+                font-size: inherit;
+                padding: 4px 0;
+            }
+
+            .data-table input:focus {
+                outline: none;
+                background: rgba(255, 255, 255, 0.1);
+                padding: 4px 8px;
+                border-radius: 4px;
+            }
+
+            .table-actions {
+                display: flex;
+                gap: 6px;
+                opacity: 0;
+                transition: opacity 0.2s;
+            }
+
+            .data-table tr:hover .table-actions {
+                opacity: 1;
+            }
+
+            .action-btn {
+                background: rgba(255, 255, 255, 0.1);
+                border: none;
+                color: #94a3b8;
+                width: 24px;
+                height: 24px;
+                border-radius: 4px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                font-size: 12px;
+                transition: all 0.2s;
+            }
+
+            .action-btn:hover {
+                background: rgba(255, 255, 255, 0.2);
+                color: white;
+            }
+
+            /* СКРОЛЛБАР */
             ::-webkit-scrollbar {
                 width: 8px;
+                height: 8px;
             }
 
             ::-webkit-scrollbar-track {
                 background: rgba(255, 255, 255, 0.05);
+                border-radius: 4px;
             }
 
             ::-webkit-scrollbar-thumb {
                 background: #475569;
                 border-radius: 4px;
             }
+
+            ::-webkit-scrollbar-thumb:hover {
+                background: #64748b;
+            }
+
+            /* MARKDOWN СТИЛИ */
+            .message-ai table {
+                border-collapse: collapse;
+                margin: 10px 0;
+                width: 100%;
+                background: rgba(255, 255, 255, 0.05);
+            }
+
+            .message-ai th,
+            .message-ai td {
+                border: 1px solid #475569;
+                padding: 8px 12px;
+                text-align: left;
+            }
+
+            .message-ai th {
+                background: rgba(13, 148, 136, 0.2);
+                font-weight: 600;
+            }
+
+            .message-ai tr:nth-child(even) {
+                background: rgba(255, 255, 255, 0.02);
+            }
+
+            .message-ai code {
+                background: rgba(255, 255, 255, 0.1);
+                padding: 2px 4px;
+                border-radius: 3px;
+                font-family: "Monaco", "Menlo", "Ubuntu Mono", monospace;
+                font-size: 0.9em;
+            }
+
+            .message-ai pre {
+                background: rgba(255, 255, 255, 0.05);
+                padding: 12px;
+                border-radius: 6px;
+                overflow-x: auto;
+                margin: 10px 0;
+            }
+
+            .message-ai pre code {
+                background: none;
+                padding: 0;
+            }
+
+            .message-ai ul,
+            .message-ai ol {
+                padding-left: 20px;
+                margin: 8px 0;
+            }
+
+            .message-ai li {
+                margin: 4px 0;
+            }
         </style>
     </head>
     <body>
         <div class="app-container">
-            <!-- ЛЕВАЯ ПАНЕЛЬ -->
+            <!-- ЛЕВАЯ ПАНЕЛЬ: ЧЕРТЕЖИ -->
             <div class="left-panel">
                 <div class="panel-header">
-                    <h2>📐 Чертежи</h2>
+                    <h2><span>📐</span> Чертежи</h2>
                     <button class="btn" onclick="uploadDrawing()">
-                        + Загрузить чертеж
+                        <span>📤</span> Загрузить чертеж
                     </button>
                     <input
                         type="file"
                         id="fileInput"
                         accept="image/*"
+                        multiple
                         style="display: none"
                         onchange="handleFileSelect(event)"
                     />
+                    <button
+                        class="btn btn-secondary"
+                        onclick="selectAllDrawings()"
+                    >
+                        <span>✓</span> Выбрать все
+                    </button>
+                    <button
+                        class="btn"
+                        onclick="analyzeSelectedDrawings()"
+                        style="
+                            background: linear-gradient(
+                                135deg,
+                                #8b5cf6 0%,
+                                #7c3aed 100%
+                            );
+                        "
+                    >
+                        <span>🤖</span> Анализировать выбранные
+                    </button>
+                    <button
+                        class="btn btn-secondary"
+                        onclick="clearSession()"
+                        style="margin-top: 10px"
+                    >
+                        <span>🔄</span> Новая сессия
+                    </button>
                 </div>
-                <div class="drawings-list" id="drawingsList"></div>
+
+                <div class="drawings-container">
+                    <div class="drawings-list" id="drawingsList">
+                        <div class="no-drawing">
+                            <div class="icon">📐</div>
+                            <h3>Нет чертежей</h3>
+                            <p>Загрузите чертежи для анализа</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div
+                    class="selection-info"
+                    id="selectionInfo"
+                    style="display: none"
+                >
+                    <span>Выбрано: <strong id="selectedCount">0</strong></span>
+                    <button
+                        class="btn-small btn-secondary"
+                        onclick="clearSelection()"
+                    >
+                        Очистить
+                    </button>
+                </div>
             </div>
 
-            <!-- ЦЕНТРАЛЬНАЯ ОБЛАСТЬ -->
-            <div class="center-area">
-                <div class="drawing-viewer" id="drawingViewer">
+            <!-- ЦЕНТРАЛЬНАЯ ПАНЕЛЬ -->
+            <div class="center-panel">
+                <!-- ПРОСМОТР ЧЕРТЕЖА -->
+                <div class="drawing-viewer">
                     <div class="no-drawing" id="noDrawing">
-                        <div class="icon">📐</div>
-                        <p>Загрузите чертеж для анализа</p>
+                        <div class="icon">👁️</div>
+                        <h3>Просмотр чертежа</h3>
+                        <p>Выберите чертеж из списка для просмотра</p>
                     </div>
-                    <img
-                        class="drawing-image hidden"
-                        id="drawingImage"
-                        alt="Чертеж"
-                    />
+
+                    <div id="drawingContainer" class="hidden">
+                        <div class="viewer-controls">
+                            <button onclick="prevDrawing()" title="Предыдущий">
+                                ‹
+                            </button>
+                            <button onclick="nextDrawing()" title="Следующий">
+                                ›
+                            </button>
+                            <button onclick="zoomIn()" title="Увеличить">
+                                +
+                            </button>
+                            <button onclick="zoomOut()" title="Уменьшить">
+                                -
+                            </button>
+                            <button
+                                onclick="resetZoom()"
+                                title="Сброс масштаба"
+                            >
+                                ↺
+                            </button>
+                        </div>
+                        <img
+                            id="drawingImage"
+                            class="drawing-image"
+                            alt="Чертеж"
+                        />
+                        <div class="drawing-counter" id="drawingCounter">
+                            1/1
+                        </div>
+                    </div>
                 </div>
 
-                <div class="tables-area">
-                    <div class="tabs">
+                <!-- ТАБЛИЦЫ И РЕДАКТОР -->
+                <div class="tables-container">
+                    <div class="tabs-header" id="tabsHeader">
+                        <!-- Статические вкладки -->
                         <button
                             class="tab active"
                             onclick="switchTab('materials')"
+                            data-tab-id="materials"
                         >
-                            Материалы
+                            📦 Материалы
                         </button>
-                        <button class="tab" onclick="switchTab('operations')">
-                            Операции
+                        <button
+                            class="tab"
+                            onclick="switchTab('operations')"
+                            data-tab-id="operations"
+                        >
+                            ⚙️ Операции
                         </button>
-                        <button class="tab" onclick="switchTab('summary')">
-                            Сводка
+                        <button
+                            class="tab"
+                            onclick="switchTab('summary')"
+                            data-tab-id="summary"
+                        >
+                            📊 Сводка
                         </button>
+                        <button
+                            class="tab"
+                            onclick="switchTab('editor')"
+                            data-tab-id="editor"
+                        >
+                            📝 Редактор
+                        </button>
+                        <!-- Динамические вкладки будут добавляться здесь -->
                     </div>
-                    <div class="tab-content">
-                        <div id="materialsTab" class="tab-pane active">
-                            <table class="data-table">
-                                <thead>
-                                    <tr>
-                                        <th>Материал</th>
-                                        <th>Количество</th>
-                                        <th>Ед. изм.</th>
-                                        <th>Стоимость</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="materialsTable"></tbody>
-                            </table>
+
+                    <div class="tabs-content" id="tabsContent">
+                        <!-- ВКЛАДКА МАТЕРИАЛЫ -->
+                        <div id="materialsTab" class="tab-pane">
+                            <div class="editor-controls">
+                                <button
+                                    class="btn btn-small"
+                                    onclick="exportTable('materials')"
+                                >
+                                    <span>📥</span> Экспорт CSV
+                                </button>
+                                <button
+                                    class="btn btn-small"
+                                    onclick="addRow('materials')"
+                                >
+                                    <span>➕</span> Добавить строку
+                                </button>
+                                <button
+                                    class="btn btn-small btn-secondary"
+                                    onclick="refreshMaterials()"
+                                >
+                                    <span>🔄</span> Обновить
+                                </button>
+                            </div>
+                            <div style="overflow: auto; padding: 20px">
+                                <table class="data-table" id="materialsTable">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 250px">
+                                                Материал
+                                            </th>
+                                            <th style="width: 100px">
+                                                Количество
+                                            </th>
+                                            <th style="width: 80px">
+                                                Ед. изм.
+                                            </th>
+                                            <th style="width: 120px">
+                                                Стоимость
+                                            </th>
+                                            <th style="width: 60px">
+                                                Действия
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="materialsTableBody">
+                                        <tr>
+                                            <td
+                                                colspan="5"
+                                                style="
+                                                    text-align: center;
+                                                    color: #94a3b8;
+                                                    padding: 40px;
+                                                "
+                                            >
+                                                Загрузите чертежи для анализа
+                                                материалов
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
+
+                        <!-- ВКЛАДКА ОПЕРАЦИИ -->
                         <div id="operationsTab" class="tab-pane hidden">
-                            <table class="data-table">
-                                <thead>
-                                    <tr>
-                                        <th>Операция</th>
-                                        <th>Время (ч)</th>
-                                        <th>Стоимость</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="operationsTable"></tbody>
-                            </table>
+                            <div class="editor-controls">
+                                <button
+                                    class="btn btn-small"
+                                    onclick="exportTable('operations')"
+                                >
+                                    <span>📥</span> Экспорт CSV
+                                </button>
+                                <button
+                                    class="btn btn-small"
+                                    onclick="addRow('operations')"
+                                >
+                                    <span>➕</span> Добавить строку
+                                </button>
+                                <button
+                                    class="btn btn-small btn-secondary"
+                                    onclick="refreshOperations()"
+                                >
+                                    <span>🔄</span> Обновить
+                                </button>
+                            </div>
+                            <div style="overflow: auto; padding: 20px">
+                                <table class="data-table" id="operationsTable">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 250px">
+                                                Операция
+                                            </th>
+                                            <th style="width: 100px">
+                                                Время (ч)
+                                            </th>
+                                            <th style="width: 120px">
+                                                Стоимость
+                                            </th>
+                                            <th style="width: 60px">
+                                                Действия
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="operationsTableBody">
+                                        <tr>
+                                            <td
+                                                colspan="4"
+                                                style="
+                                                    text-align: center;
+                                                    color: #94a3b8;
+                                                    padding: 40px;
+                                                "
+                                            >
+                                                Загрузите чертежи для анализа
+                                                операций
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
+
+                        <!-- ВКЛАДКА СВОДКА -->
                         <div id="summaryTab" class="tab-pane hidden">
-                            <div id="summaryContent"></div>
+                            <div class="editor-controls">
+                                <button
+                                    class="btn btn-small"
+                                    onclick="exportSummary()"
+                                >
+                                    <span>📥</span> Экспорт JSON
+                                </button>
+                                <button
+                                    class="btn btn-small"
+                                    onclick="refreshSummary()"
+                                >
+                                    <span>🔄</span> Обновить
+                                </button>
+                            </div>
+                            <div style="padding: 20px; overflow-y: auto">
+                                <div id="summaryContent">
+                                    <div
+                                        style="
+                                            color: #94a3b8;
+                                            text-align: center;
+                                            padding: 40px;
+                                        "
+                                    >
+                                        Сводные данные появятся после анализа
+                                        чертежей
+                                    </div>
+                                </div>
+                            </div>
                         </div>
+
+                        <!-- ВКЛАДКА РЕДАКТОР -->
+                        <div id="editorTab" class="tab-pane hidden">
+                            <div class="editor-controls">
+                                <input
+                                    type="text"
+                                    id="sqlCommand"
+                                    class="sql-input"
+                                    placeholder="Пример: SELECT * WHERE Стоимость > 1000"
+                                    onkeypress="
+                                        if (event.key === 'Enter') executeSQL();
+                                    "
+                                />
+                                <button
+                                    class="btn btn-small"
+                                    onclick="executeSQL()"
+                                >
+                                    <span>▶️</span> Выполнить SQL
+                                </button>
+                                <button
+                                    class="btn btn-small btn-secondary"
+                                    onclick="resetTable()"
+                                >
+                                    <span>🔄</span> Сброс
+                                </button>
+                                <button
+                                    class="btn btn-small"
+                                    onclick="exportSpreadsheet()"
+                                >
+                                    <span>📥</span> Экспорт
+                                </button>
+                            </div>
+                            <div class="spreadsheet-wrapper">
+                                <div id="spreadsheetContainer">
+                                    <div
+                                        style="
+                                            color: #94a3b8;
+                                            text-align: center;
+                                            padding: 40px;
+                                        "
+                                    >
+                                        Табличные данные появятся после анализа
+                                        чертежей
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Динамические вкладки будут добавляться здесь -->
                     </div>
                 </div>
             </div>
 
-            <!-- ПРАВАЯ ПАНЕЛЬ -->
+            <!-- ПРАВАЯ ПАНЕЛЬ: ЧАТ -->
             <div class="right-panel">
                 <div class="chat-header">
-                    <h2>💬 Чат с ИИ</h2>
-                    <button
-                        class="stop-btn"
-                        id="stopBtn"
-                        onclick="stopGeneration()"
-                    >
-                        ⏹️ Стоп
-                    </button>
+                    <h2><span>💬</span> Чат с ИИ</h2>
+                    <div class="chat-controls">
+                        <label>
+                            <input
+                                type="checkbox"
+                                id="enableThinking"
+                                checked
+                            />
+                            <span>Режим рассуждений</span>
+                        </label>
+                        <button
+                            class="btn-small btn-secondary"
+                            onclick="clearChat()"
+                            style="margin-left: auto"
+                        >
+                            <span>🗑️</span> Очистить чат
+                        </button>
+                    </div>
                 </div>
-                <div class="chat-messages" id="chatMessages"></div>
-                <div class="chat-input">
+
+                <div class="chat-messages" id="chatMessages">
+                    <div class="message message-ai">
+                        👋 Привет! Я AI-ассистент CADread.<br /><br />
+                        🔧 <strong>Что я умею:</strong><br />
+                        • Анализировать инженерные чертежи<br />
+                        • Определять материалы и операции<br />
+                        • Создавать сметы и таблицы<br />
+                        • Отвечать на вопросы по технологии<br /><br />
+                        📤 Загрузите чертежи и начните диалог!
+                    </div>
+                </div>
+
+                <div class="chat-input-area">
                     <textarea
+                        class="chat-input"
                         id="chatInput"
-                        placeholder="Введите ваш вопрос о чертеже..."
+                        placeholder="Задайте вопрос о чертежах... Нажмите Enter для отправки, Shift+Enter для новой строки"
                         rows="3"
                     ></textarea>
-                    <button class="btn" onclick="sendMessage()">
-                        Отправить
-                    </button>
+                    <div style="display: flex; gap: 10px">
+                        <button
+                            class="btn"
+                            onclick="sendMessage()"
+                            style="flex: 1"
+                        >
+                            <span>📨</span> Отправить
+                        </button>
+                        <button
+                            class="btn btn-secondary"
+                            onclick="stopGeneration()"
+                            id="stopBtn"
+                            style="display: none"
+                        >
+                            <span>⏹️</span> Стоп
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="status-bar" id="statusBar">Загрузка...</div>
+        <!-- СТАТУС БАР -->
+        <div class="status-bar" id="statusBar">
+            <div class="status-indicator" id="statusIndicator"></div>
+            <span id="statusText">Загрузка...</span>
+        </div>
 
         <script>
-            // ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ
+            // ========== ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ==========
             let sessionId = null;
             let ws = null;
             let isGenerating = false;
             let currentAiMessage = null;
             let selectedDrawings = new Set();
+            let allDrawings = [];
+            let currentSpreadsheet = null;
+            let spreadsheetData = [];
+            let spreadsheetColumns = [];
+            let currentDrawingIndex = 0;
+            let dynamicTabs = new Map(); // Хранит динамические вкладки
+            let currentZoom = 1.0;
 
-            // ИНИЦИАЛИЗАЦИЯ
+            // ========== ИНИЦИАЛИЗАЦИЯ ==========
             async function init() {
-                updateStatus("Инициализация...");
+                updateStatus("Подключение к серверу...", "info");
 
                 try {
+                    // Проверяем здоровье сервера
+                    const health = await fetch("/health");
+                    if (!health.ok) {
+                        throw new Error("Сервер не отвечает");
+                    }
+
+                    // Создаем сессию
                     const response = await fetch("/api/start", {
                         method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                        },
                     });
                     const data = await response.json();
 
@@ -521,56 +1356,72 @@
                         console.log("✅ Сессия создана:", sessionId);
 
                         connectWebSocket();
-                        updateStatus("Готов");
+                        updateStatus("Готов к работе", "connected");
+
+                        // Загружаем демо-данные для тестирования (опционально)
+                        // loadDemoData();
                     } else {
-                        throw new Error("Не удалось создать сессию");
+                        throw new Error("Ошибка создания сессии");
                     }
                 } catch (error) {
                     console.error("❌ Ошибка инициализации:", error);
-                    updateStatus("Ошибка подключения");
+                    updateStatus("Ошибка подключения", "error");
+
+                    // Пытаемся переподключиться через 5 секунд
                     setTimeout(init, 5000);
                 }
             }
 
-            // ЗАГРУЗКА ЧЕРТЕЖА
+            // ========== УПРАВЛЕНИЕ ЧЕРТЕЖАМИ ==========
             function uploadDrawing() {
                 document.getElementById("fileInput").click();
             }
 
             async function handleFileSelect(event) {
-                const file = event.target.files[0];
-                if (!file) return;
+                const files = Array.from(event.target.files);
+                if (files.length === 0) return;
 
-                updateStatus("Загрузка чертежа...");
+                updateStatus(
+                    `Загрузка ${files.length} файлов...`,
+                    "processing",
+                );
 
-                try {
+                for (const file of files) {
                     const formData = new FormData();
                     formData.append("session_id", sessionId);
                     formData.append("file", file);
 
-                    const response = await fetch("/api/upload", {
-                        method: "POST",
-                        body: formData,
-                    });
+                    try {
+                        const response = await fetch("/api/upload", {
+                            method: "POST",
+                            body: formData,
+                        });
 
-                    if (!response.ok) {
-                        const error = await response.json();
-                        throw new Error(error.detail || "Ошибка загрузки");
+                        const data = await response.json();
+
+                        if (data.success) {
+                            console.log(`✅ Загружен: ${file.name}`);
+                        } else {
+                            console.error(
+                                `❌ Ошибка загрузки ${file.name}:`,
+                                data.error,
+                            );
+                            alert(
+                                `Ошибка загрузки ${file.name}: ${data.error}`,
+                            );
+                        }
+                    } catch (error) {
+                        console.error(
+                            `❌ Ошибка загрузки ${file.name}:`,
+                            error,
+                        );
+                        alert(`Ошибка загрузки ${file.name}: ${error.message}`);
                     }
-
-                    const data = await response.json();
-
-                    if (data.success) {
-                        await loadDrawings();
-                        updateStatus("Чертеж загружен");
-                    } else {
-                        throw new Error(data.error || "Ошибка загрузки");
-                    }
-                } catch (error) {
-                    console.error("❌ Ошибка загрузки:", error);
-                    alert(`Ошибка загрузки: ${error.message}`);
-                    updateStatus("Ошибка загрузки");
                 }
+
+                await loadDrawings();
+                updateStatus(`${files.length} файлов загружено`, "connected");
+                event.target.value = ""; // Сбрасываем input
             }
 
             async function loadDrawings() {
@@ -581,14 +1432,20 @@
                     const data = await response.json();
 
                     if (data.success) {
-                        updateDrawingsList(data.drawings);
+                        allDrawings = data.drawings || [];
+                        updateDrawingsList();
 
-                        if (data.current_id) {
-                            const currentDrawing = data.drawings.find(
-                                (d) => d.id === data.current_id,
+                        if (allDrawings.length > 0) {
+                            displayDrawing(
+                                allDrawings[0].url,
+                                1,
+                                allDrawings.length,
                             );
-                            if (currentDrawing)
-                                displayDrawing(currentDrawing.url);
+                        }
+
+                        // Если есть таблицы с сервера
+                        if (data.tables && data.tables.length > 0) {
+                            displayTables(data.tables);
                         }
                     }
                 } catch (error) {
@@ -596,82 +1453,778 @@
                 }
             }
 
-            function updateDrawingsList(drawings) {
+            function updateDrawingsList() {
                 const container = document.getElementById("drawingsList");
 
-                if (!drawings || drawings.length === 0) {
-                    container.innerHTML =
-                        '<div style="color: #94a3b8; text-align: center; padding: 20px;">Нет загруженных чертежей</div>';
+                if (!allDrawings || allDrawings.length === 0) {
+                    container.innerHTML = `
+                    <div class="no-drawing">
+                        <div class="icon">📐</div>
+                        <h3>Нет чертежей</h3>
+                        <p>Загрузите чертежи для анализа</p>
+                    </div>
+                `;
+                    document.getElementById("selectionInfo").style.display =
+                        "none";
                     return;
                 }
 
-                container.innerHTML = "";
+                let html = "";
+                allDrawings.forEach((drawing, index) => {
+                    const isSelected = selectedDrawings.has(drawing.id);
+                    const sizeKB = Math.round(drawing.size / 1024);
 
-                drawings.forEach((drawing) => {
-                    const div = document.createElement("div");
-                    div.className = `drawing-item ${drawing.is_current ? "active" : ""}`;
-                    div.innerHTML = `
-                    <div class="drawing-name" title="${drawing.filename}">${drawing.filename}</div>
-                    <div class="drawing-info">
-                        <span>${Math.round(drawing.size / 1024)} KB</span>
-                        <span>${new Date(drawing.uploaded_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                    html += `
+                    <div class="drawing-item ${isSelected ? "selected" : ""}"
+                         onclick="toggleDrawingSelection('${drawing.id}')"
+                         ondblclick="displayDrawing('${drawing.url}', ${index + 1}, ${allDrawings.length})">
+                        <div class="drawing-info">
+                            <span class="drawing-icon">📐</span>
+                            <span class="drawing-name" title="${drawing.filename}">${drawing.filename}</span>
+                            <span class="drawing-size">${sizeKB} KB</span>
+                        </div>
+                        <input type="checkbox"
+                               class="drawing-checkbox"
+                               ${isSelected ? "checked" : ""}
+                               onclick="event.stopPropagation(); toggleDrawingSelection('${drawing.id}')">
                     </div>
-                    <input type="checkbox" class="drawing-checkbox" ${selectedDrawings.has(drawing.id) ? "checked" : ""}
-                        onclick="event.stopPropagation(); toggleDrawingSelection('${drawing.id}', this)">
                 `;
-
-                    div.onclick = (e) => {
-                        if (e.target.type !== "checkbox") {
-                            selectDrawing(drawing.id);
-                        }
-                    };
-                    container.appendChild(div);
                 });
+
+                container.innerHTML = html;
+                updateSelectionInfo();
             }
 
-            function toggleDrawingSelection(drawingId, checkbox) {
-                if (checkbox.checked) {
-                    selectedDrawings.add(drawingId);
-                } else {
+            function toggleDrawingSelection(drawingId) {
+                if (selectedDrawings.has(drawingId)) {
                     selectedDrawings.delete(drawingId);
+                } else {
+                    selectedDrawings.add(drawingId);
                 }
-                console.log("Выбранные чертежи:", Array.from(selectedDrawings));
+                updateDrawingsList();
             }
 
-            async function selectDrawing(drawingId) {
-                try {
-                    const formData = new FormData();
-                    formData.append("session_id", sessionId);
-                    formData.append("drawing_id", drawingId);
+            function selectAllDrawings() {
+                allDrawings.forEach((drawing) =>
+                    selectedDrawings.add(drawing.id),
+                );
+                updateDrawingsList();
+            }
 
-                    const response = await fetch("/api/switch_drawing", {
+            function clearSelection() {
+                selectedDrawings.clear();
+                updateDrawingsList();
+            }
+
+            function updateSelectionInfo() {
+                const info = document.getElementById("selectionInfo");
+                const count = document.getElementById("selectedCount");
+
+                if (selectedDrawings.size > 0) {
+                    info.style.display = "flex";
+                    count.textContent = selectedDrawings.size;
+                } else {
+                    info.style.display = "none";
+                }
+            }
+
+            function displayDrawing(url, index, total) {
+                const noDrawing = document.getElementById("noDrawing");
+                const container = document.getElementById("drawingContainer");
+                const image = document.getElementById("drawingImage");
+                const counter = document.getElementById("drawingCounter");
+
+                if (url) {
+                    noDrawing.classList.add("hidden");
+                    container.classList.remove("hidden");
+                    image.src = url;
+                    image.style.transform = `scale(${currentZoom})`;
+                    counter.textContent = `${index}/${total}`;
+                    currentDrawingIndex = index - 1;
+                }
+            }
+
+            function prevDrawing() {
+                if (allDrawings.length === 0) return;
+                currentDrawingIndex =
+                    (currentDrawingIndex - 1 + allDrawings.length) %
+                    allDrawings.length;
+                displayDrawing(
+                    allDrawings[currentDrawingIndex].url,
+                    currentDrawingIndex + 1,
+                    allDrawings.length,
+                );
+            }
+
+            function nextDrawing() {
+                if (allDrawings.length === 0) return;
+                currentDrawingIndex =
+                    (currentDrawingIndex + 1) % allDrawings.length;
+                displayDrawing(
+                    allDrawings[currentDrawingIndex].url,
+                    currentDrawingIndex + 1,
+                    allDrawings.length,
+                );
+            }
+
+            function zoomIn() {
+                currentZoom += 0.1;
+                const img = document.getElementById("drawingImage");
+                img.style.transform = `scale(${currentZoom})`;
+            }
+
+            function zoomOut() {
+                if (currentZoom > 0.2) {
+                    currentZoom -= 0.1;
+                    const img = document.getElementById("drawingImage");
+                    img.style.transform = `scale(${currentZoom})`;
+                }
+            }
+
+            function resetZoom() {
+                currentZoom = 1.0;
+                const img = document.getElementById("drawingImage");
+                img.style.transform = `scale(${currentZoom})`;
+            }
+
+            // ========== АНАЛИЗ ЧЕРТЕЖЕЙ ==========
+            async function analyzeSelectedDrawings() {
+                if (allDrawings.length === 0) {
+                    alert("Сначала загрузите чертежи");
+                    return;
+                }
+
+                const drawingIds =
+                    selectedDrawings.size > 0
+                        ? Array.from(selectedDrawings)
+                        : allDrawings.map((d) => d.id);
+
+                updateStatus("Анализ чертежей...", "processing");
+
+                const formData = new FormData();
+                formData.append("session_id", sessionId);
+                formData.append("drawing_ids", drawingIds.join(","));
+                formData.append("prompt_type", "cost_analysis");
+
+                try {
+                    const response = await fetch("/api/analyze", {
                         method: "POST",
                         body: formData,
                     });
 
-                    if (response.ok) {
-                        await loadDrawings();
+                    const data = await response.json();
+
+                    if (data.success) {
+                        updateStatus("Анализ завершен", "connected");
+
+                        // Показываем результаты
+                        displayTables(data.tables || []);
+                        switchTab("editor");
+
+                        // Добавляем сообщение в чат
+                        addMessage(
+                            "ai",
+                            `✅ Анализ завершен!\n\n` +
+                                `Обработано чертежей: ${drawingIds.length}\n` +
+                                `Найдено таблиц: ${data.tables ? data.tables.length : 0}\n\n` +
+                                `Результаты доступны во вкладках.`,
+                        );
+
+                        // Если есть рассуждения, показываем их
+                        if (data.reasoning) {
+                            showReasoning(data.reasoning, "Анализ чертежей");
+                        }
+                    } else {
+                        throw new Error(data.error || "Ошибка анализа");
                     }
                 } catch (error) {
-                    console.error("❌ Ошибка выбора чертежа:", error);
+                    console.error("❌ Ошибка анализа:", error);
+                    updateStatus("Ошибка анализа", "error");
+                    alert(`Ошибка анализа: ${error.message}`);
                 }
             }
 
-            function displayDrawing(url) {
-                const noDrawing = document.getElementById("noDrawing");
-                const image = document.getElementById("drawingImage");
+            // ========== ДИНАМИЧЕСКИЕ ВКЛАДКИ ==========
+            function createDynamicTab(tableData) {
+                const tabId = tableData.id;
+                const tabTitle =
+                    tableData.title || `Таблица ${dynamicTabs.size + 1}`;
 
-                if (url) {
-                    noDrawing.classList.add("hidden");
-                    image.src = url;
-                    image.classList.remove("hidden");
-                } else {
-                    noDrawing.classList.remove("hidden");
-                    image.classList.add("hidden");
+                // Сохраняем данные таблицы
+                dynamicTabs.set(tabId, tableData);
+
+                // Создаем элемент вкладки
+                const tabsHeader = document.getElementById("tabsHeader");
+                const newTab = document.createElement("button");
+                newTab.className = "tab";
+                newTab.dataset.tabId = tabId;
+                newTab.innerHTML = `
+                <span>📊 ${tabTitle}</span>
+                <button class="tab-close" onclick="closeDynamicTab('${tabId}', event)">×</button>
+            `;
+
+                newTab.onclick = () => switchToDynamicTab(tabId);
+
+                // Добавляем вкладку перед вкладкой "Редактор"
+                const editorTab = document.querySelector(
+                    '.tab[data-tab-id="editor"]',
+                );
+                tabsHeader.insertBefore(newTab, editorTab);
+
+                // Создаем контент вкладки
+                const tabsContent = document.getElementById("tabsContent");
+                const newTabPane = document.createElement("div");
+                newTabPane.id = `${tabId}Tab`;
+                newTabPane.className = "tab-pane hidden";
+                newTabPane.innerHTML = `
+                <div class="editor-controls">
+                    <button class="btn btn-small" onclick="exportDynamicTable('${tabId}')">
+                        <span>📥</span> Экспорт CSV
+                    </button>
+                    <button class="btn btn-small" onclick="editDynamicTable('${tabId}')">
+                        <span>✏️</span> Редактировать
+                    </button>
+                    <button class="btn btn-small btn-secondary" onclick="removeDynamicTab('${tabId}')">
+                        <span>🗑️</span> Удалить
+                    </button>
+                </div>
+                <div class="spreadsheet-wrapper">
+                    <div id="${tabId}Container"></div>
+                </div>
+            `;
+
+                tabsContent.appendChild(newTabPane);
+
+                // Инициализируем таблицу
+                initDynamicTable(tabId);
+
+                return tabId;
+            }
+
+            function initDynamicTable(tabId) {
+                const tableData = dynamicTabs.get(tabId);
+                if (!tableData) return;
+
+                const container = document.getElementById(`${tabId}Container`);
+                if (!container) return;
+
+                container.innerHTML = "";
+
+                try {
+                    // Используем jspreadsheet для отображения таблицы
+                    jspreadsheet(container, {
+                        data: tableData.data,
+                        columns: tableData.columns,
+                        minDimensions: [10, tableData.columns.length],
+                        tableOverflow: true,
+                        tableWidth: "100%",
+                        tableHeight: "400px",
+                        includeHeaders: true,
+                        csvHeaders: true,
+                        allowExport: true,
+                        style: {
+                            background: "#1e293b",
+                            color: "#f1f5f9",
+                        },
+                        onchange: function (instance, cell, col, row, value) {
+                            // Обновляем данные в памяти
+                            if (
+                                tableData.data[row] &&
+                                tableData.data[row][col] !== undefined
+                            ) {
+                                tableData.data[row][col] = value;
+                            }
+                        },
+                    });
+                } catch (error) {
+                    console.error("❌ Ошибка создания таблицы:", error);
+                    container.innerHTML = `
+                    <div style="color: #ef4444; text-align: center; padding: 40px;">
+                        Ошибка загрузки таблицы
+                    </div>
+                `;
                 }
             }
 
-            // WEB SOCKET
+            function switchToDynamicTab(tabId) {
+                // Скрываем все вкладки
+                document.querySelectorAll(".tab-pane").forEach((pane) => {
+                    pane.classList.add("hidden");
+                });
+
+                // Убираем активный класс со всех вкладок
+                document.querySelectorAll(".tab").forEach((tab) => {
+                    tab.classList.remove("active");
+                });
+
+                // Показываем выбранную вкладку
+                const tabPane = document.getElementById(`${tabId}Tab`);
+                if (tabPane) {
+                    tabPane.classList.remove("hidden");
+                }
+
+                // Активируем соответствующую кнопку вкладки
+                const tabButton = document.querySelector(
+                    `.tab[data-tab-id="${tabId}"]`,
+                );
+                if (tabButton) {
+                    tabButton.classList.add("active");
+                }
+            }
+
+            function closeDynamicTab(tabId, event) {
+                if (event) event.stopPropagation();
+                removeDynamicTab(tabId);
+            }
+
+            function removeDynamicTab(tabId) {
+                if (confirm("Закрыть эту вкладку?")) {
+                    // Удаляем вкладку из заголовка
+                    const tabButton = document.querySelector(
+                        `.tab[data-tab-id="${tabId}"]`,
+                    );
+                    if (tabButton) tabButton.remove();
+
+                    // Удаляем содержимое вкладки
+                    const tabPane = document.getElementById(`${tabId}Tab`);
+                    if (tabPane) tabPane.remove();
+
+                    // Удаляем данные из памяти
+                    dynamicTabs.delete(tabId);
+
+                    // Переключаемся на вкладку редактора
+                    switchTab("editor");
+                }
+            }
+
+            function exportDynamicTable(tabId) {
+                const tableData = dynamicTabs.get(tabId);
+                if (
+                    !tableData ||
+                    !tableData.data ||
+                    tableData.data.length === 0
+                ) {
+                    alert("Нет данных для экспорта");
+                    return;
+                }
+
+                // Собираем CSV
+                const headers = tableData.columns
+                    .map((col) => col.title)
+                    .join(",");
+                const rows = tableData.data
+                    .map((row) =>
+                        row
+                            .map(
+                                (cell) =>
+                                    `"${String(cell).replace(/"/g, '""')}"`,
+                            )
+                            .join(","),
+                    )
+                    .join("\n");
+
+                const csv = `${headers}\n${rows}`;
+                const blob = new Blob(["\uFEFF" + csv], {
+                    type: "text/csv;charset=utf-8;",
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `${tableData.title || "table"}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
+
+            function editDynamicTable(tabId) {
+                // Переключиться на вкладку и выделить первую ячейку
+                switchToDynamicTab(tabId);
+                // Можно добавить логику выделения ячейки для редактирования
+            }
+
+            // ========== ОТОБРАЖЕНИЕ ТАБЛИЦ ==========
+            function displayTables(tables) {
+                if (!tables || tables.length === 0) return;
+
+                // Обрабатываем каждую таблицу
+                tables.forEach((table) => {
+                    // Если это стандартная таблица материалов
+                    if (table.type === "materials" && table.data) {
+                        updateMaterialsTable(table.data);
+                    }
+                    // Если это стандартная таблица операций
+                    else if (table.type === "operations" && table.data) {
+                        updateOperationsTable(table.data);
+                    }
+                    // Если это сводка
+                    else if (table.type === "summary" && table.data) {
+                        if (Array.isArray(table.data)) {
+                            const summaryObj = {};
+                            table.data.forEach((row, i) => {
+                                if (row.length >= 2) {
+                                    summaryObj[`item_${i}`] =
+                                        `${row[0]}: ${row[1]}`;
+                                }
+                            });
+                            updateSummary(summaryObj);
+                        } else if (typeof table.data === "object") {
+                            updateSummary(table.data);
+                        }
+                    }
+                    // Создаем динамическую вкладку для других таблиц
+                    else {
+                        createDynamicTab(table);
+                    }
+                });
+
+                // Используем первую таблицу для редактора
+                if (tables[0] && tables[0].data && tables[0].columns) {
+                    initSpreadsheet(tables[0].data, tables[0].columns);
+                }
+            }
+
+            function updateMaterialsTable(data) {
+                const tbody = document.getElementById("materialsTableBody");
+
+                if (!data || data.length === 0) {
+                    tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: #94a3b8; padding: 40px;">
+                            Нет данных о материалах
+                        </td>
+                    </tr>
+                `;
+                    return;
+                }
+
+                let html = "";
+                data.forEach((row, index) => {
+                    html += `
+                    <tr>
+                        <td><input type="text" value="${row[0] || ""}" onchange="updateTableData('materials', ${index}, 0, this.value)"></td>
+                        <td><input type="number" value="${row[1] || 0}" step="0.01" onchange="updateTableData('materials', ${index}, 1, this.value)"></td>
+                        <td><input type="text" value="${row[2] || "шт"}" onchange="updateTableData('materials', ${index}, 2, this.value)"></td>
+                        <td><input type="number" value="${row[3] || 0}" step="0.01" onchange="updateTableData('materials', ${index}, 3, this.value)"></td>
+                        <td>
+                            <div class="table-actions">
+                                <button class="action-btn" onclick="removeTableRow('materials', ${index})" title="Удалить">🗑️</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                });
+
+                tbody.innerHTML = html;
+            }
+
+            function updateOperationsTable(data) {
+                const tbody = document.getElementById("operationsTableBody");
+
+                if (!data || data.length === 0) {
+                    tbody.innerHTML = `
+                    <tr>
+                        <td colspan="4" style="text-align: center; color: #94a3b8; padding: 40px;">
+                            Нет данных об операциях
+                        </td>
+                    </tr>
+                `;
+                    return;
+                }
+
+                let html = "";
+                data.forEach((row, index) => {
+                    html += `
+                    <tr>
+                        <td><input type="text" value="${row[0] || ""}" onchange="updateTableData('operations', ${index}, 0, this.value)"></td>
+                        <td><input type="number" value="${row[1] || 0}" step="0.1" onchange="updateTableData('operations', ${index}, 1, this.value)"></td>
+                        <td><input type="number" value="${row[2] || 0}" step="0.01" onchange="updateTableData('operations', ${index}, 2, this.value)"></td>
+                        <td>
+                            <div class="table-actions">
+                                <button class="action-btn" onclick="removeTableRow('operations', ${index})" title="Удалить">🗑️</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                });
+
+                tbody.innerHTML = html;
+            }
+
+            function updateSummary(data) {
+                const container = document.getElementById("summaryContent");
+
+                if (!data || Object.keys(data).length === 0) {
+                    container.innerHTML = `
+                    <div style="color: #94a3b8; text-align: center; padding: 40px;">
+                        Нет сводных данных
+                    </div>
+                `;
+                    return;
+                }
+
+                let html =
+                    '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px; padding: 10px;">';
+
+                for (const [key, value] of Object.entries(data)) {
+                    const label = key
+                        .replace(/_/g, " ")
+                        .replace(/\b\w/g, (l) => l.toUpperCase());
+
+                    html += `
+                    <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 20px;">
+                        <div style="font-size: 12px; color: #94a3b8; margin-bottom: 5px;">${label}</div>
+                        <div style="font-size: 20px; font-weight: 600; color: #0d9488;">${value}</div>
+                    </div>
+                `;
+                }
+
+                html += "</div>";
+                container.innerHTML = html;
+            }
+
+            function addRow(tableType) {
+                if (tableType === "materials") {
+                    const tbody = document.getElementById("materialsTableBody");
+                    const newRow = `
+                    <tr>
+                        <td><input type="text" value="Новый материал" onchange="updateTableData('materials', ${tbody.children.length}, 0, this.value)"></td>
+                        <td><input type="number" value="1" step="0.01" onchange="updateTableData('materials', ${tbody.children.length}, 1, this.value)"></td>
+                        <td><input type="text" value="шт" onchange="updateTableData('materials', ${tbody.children.length}, 2, this.value)"></td>
+                        <td><input type="number" value="0" step="0.01" onchange="updateTableData('materials', ${tbody.children.length}, 3, this.value)"></td>
+                        <td>
+                            <div class="table-actions">
+                                <button class="action-btn" onclick="removeTableRow('materials', ${tbody.children.length})" title="Удалить">🗑️</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                    tbody.innerHTML += newRow;
+                } else if (tableType === "operations") {
+                    const tbody = document.getElementById(
+                        "operationsTableBody",
+                    );
+                    const newRow = `
+                    <tr>
+                        <td><input type="text" value="Новая операция" onchange="updateTableData('operations', ${tbody.children.length}, 0, this.value)"></td>
+                        <td><input type="number" value="1" step="0.1" onchange="updateTableData('operations', ${tbody.children.length}, 1, this.value)"></td>
+                        <td><input type="number" value="0" step="0.01" onchange="updateTableData('operations', ${tbody.children.length}, 2, this.value)"></td>
+                        <td>
+                            <div class="table-actions">
+                                <button class="action-btn" onclick="removeTableRow('operations', ${tbody.children.length})" title="Удалить">🗑️</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                    tbody.innerHTML += newRow;
+                }
+            }
+
+            function updateTableData(tableType, row, col, value) {
+                console.log(
+                    `Обновление ${tableType}[${row}][${col}] = ${value}`,
+                );
+                // Здесь можно сохранять изменения на сервер
+            }
+
+            function removeTableRow(tableType, index) {
+                if (confirm("Удалить эту строку?")) {
+                    if (tableType === "materials") {
+                        const tbody =
+                            document.getElementById("materialsTableBody");
+                        tbody.deleteRow(index);
+                    } else if (tableType === "operations") {
+                        const tbody = document.getElementById(
+                            "operationsTableBody",
+                        );
+                        tbody.deleteRow(index);
+                    }
+                }
+            }
+
+            function refreshMaterials() {
+                // Перезагрузить данные материалов
+                loadDrawings();
+            }
+
+            function refreshOperations() {
+                // Перезагрузить данные операций
+                loadDrawings();
+            }
+
+            function refreshSummary() {
+                // Перезагрузить сводку
+                loadDrawings();
+            }
+
+            // ========== РЕДАКТОР ТАБЛИЦ ==========
+            function initSpreadsheet(data, columns) {
+                const container = document.getElementById(
+                    "spreadsheetContainer",
+                );
+                container.innerHTML = "";
+
+                if (!data || data.length === 0) {
+                    container.innerHTML = `
+                    <div style="color: #94a3b8; text-align: center; padding: 40px;">
+                        Нет данных для отображения
+                    </div>
+                `;
+                    return;
+                }
+
+                try {
+                    // Сохраняем данные
+                    spreadsheetData = data;
+                    spreadsheetColumns = columns;
+
+                    // Создаем таблицу
+                    currentSpreadsheet = jspreadsheet(container, {
+                        data: data,
+                        columns: columns,
+                        minDimensions: [10, columns.length],
+                        tableOverflow: true,
+                        tableWidth: "100%",
+                        tableHeight: "400px",
+                        includeHeaders: true,
+                        csvHeaders: true,
+                        allowExport: true,
+                        onchange: function (instance, cell, col, row, value) {
+                            // Обновляем данные
+                            if (
+                                spreadsheetData[row] &&
+                                spreadsheetData[row][col] !== undefined
+                            ) {
+                                spreadsheetData[row][col] = value;
+                            }
+                        },
+                    });
+
+                    console.log("✅ Таблица создана");
+                } catch (error) {
+                    console.error("❌ Ошибка создания таблицы:", error);
+                    container.innerHTML = `
+                    <div style="color: #ef4444; text-align: center; padding: 40px;">
+                        Ошибка загрузки редактора таблиц
+                    </div>
+                `;
+                }
+            }
+
+            function executeSQL() {
+                if (!currentSpreadsheet || !spreadsheetData.length) {
+                    alert("Нет данных для выполнения запроса");
+                    return;
+                }
+
+                const command = document
+                    .getElementById("sqlCommand")
+                    .value.trim()
+                    .toUpperCase();
+                if (!command) {
+                    alert("Введите SQL запрос");
+                    return;
+                }
+
+                try {
+                    let resultData = [...spreadsheetData];
+
+                    // Простая реализация SQL WHERE
+                    if (command.includes("WHERE")) {
+                        const wherePart = command.split("WHERE")[1].trim();
+                        const operators = [">", "<", "=", ">=", "<=", "LIKE"];
+
+                        let operatorFound = "";
+                        for (const op of operators) {
+                            if (wherePart.includes(op)) {
+                                operatorFound = op;
+                                break;
+                            }
+                        }
+
+                        if (operatorFound) {
+                            const [field, value] = wherePart
+                                .split(operatorFound)
+                                .map((s) => s.trim());
+                            const columnIndex = spreadsheetColumns.findIndex(
+                                (col) =>
+                                    col.title.toUpperCase() ===
+                                    field.toUpperCase(),
+                            );
+
+                            if (columnIndex !== -1) {
+                                const compareValue =
+                                    parseFloat(value) ||
+                                    value.replace(/['"]/g, "");
+
+                                resultData = spreadsheetData.filter((row) => {
+                                    const cellValue =
+                                        parseFloat(row[columnIndex]) ||
+                                        row[columnIndex];
+
+                                    switch (operatorFound) {
+                                        case ">":
+                                            return cellValue > compareValue;
+                                        case "<":
+                                            return cellValue < compareValue;
+                                        case "=":
+                                            return cellValue == compareValue;
+                                        case ">=":
+                                            return cellValue >= compareValue;
+                                        case "<=":
+                                            return cellValue <= compareValue;
+                                        case "LIKE":
+                                            return String(cellValue)
+                                                .toUpperCase()
+                                                .includes(
+                                                    String(
+                                                        compareValue,
+                                                    ).toUpperCase(),
+                                                );
+                                        default:
+                                            return true;
+                                    }
+                                });
+                            }
+                        }
+                    }
+
+                    // Обновляем таблицу
+                    currentSpreadsheet.setData(resultData);
+                } catch (error) {
+                    console.error("❌ Ошибка SQL:", error);
+                    alert(
+                        "Ошибка в SQL запросе. Используйте формат: SELECT * WHERE поле > значение",
+                    );
+                }
+            }
+
+            function resetTable() {
+                if (spreadsheetData.length > 0) {
+                    currentSpreadsheet.setData(spreadsheetData);
+                    document.getElementById("sqlCommand").value = "";
+                }
+            }
+
+            function exportSpreadsheet() {
+                if (!currentSpreadsheet) return;
+
+                const csv = currentSpreadsheet
+                    .getData()
+                    .map((row) => row.join(","))
+                    .join("\n");
+                const blob = new Blob([csv], { type: "text/csv" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "cadread_export.csv";
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
+
+            // ========== WEB SOCKET И ЧАТ ==========
             function connectWebSocket() {
                 if (!sessionId) return;
 
@@ -681,22 +2234,29 @@
 
                 ws = new WebSocket(wsUrl);
 
-                ws.onopen = function () {
+                ws.onopen = () => {
                     console.log("✅ WebSocket подключен");
-                    updateStatus("Подключен");
+                    updateStatus("Подключено", "connected");
+
+                    // Отправляем ping для поддержания соединения
+                    setInterval(() => {
+                        if (ws.readyState === WebSocket.OPEN) {
+                            ws.send(JSON.stringify({ type: "ping" }));
+                        }
+                    }, 30000);
                 };
 
                 ws.onmessage = handleWebSocketMessage;
 
-                ws.onerror = function (error) {
+                ws.onerror = (error) => {
                     console.error("❌ WebSocket ошибка:", error);
-                    updateStatus("Ошибка соединения");
+                    updateStatus("Ошибка соединения", "error");
                 };
 
-                ws.onclose = function () {
+                ws.onclose = () => {
                     console.log("🔌 WebSocket закрыт");
-                    updateStatus("Переподключение...");
-                    setTimeout(connectWebSocket, 2000);
+                    updateStatus("Переподключение...", "info");
+                    setTimeout(connectWebSocket, 3000);
                 };
             }
 
@@ -705,74 +2265,97 @@
                     const data = JSON.parse(event.data);
 
                     switch (data.type) {
-                        case "session_state":
-                            updateDrawingsList(data.drawings);
-                            updateChatHistory(data.messages);
-                            if (data.current_drawing) {
-                                const current = data.drawings.find(
-                                    (d) => d.id === data.current_drawing,
-                                );
-                                if (current) displayDrawing(current.url);
-                            }
-                            break;
-
                         case "start_generation":
                             isGenerating = true;
+                            updateStatus(
+                                "AI генерирует ответ...",
+                                "processing",
+                            );
                             document.getElementById("stopBtn").style.display =
                                 "block";
                             break;
 
                         case "token":
                             if (currentAiMessage) {
-                                currentAiMessage.classList.remove("typing");
-                                currentAiMessage.textContent += data.token;
+                                // Убираем индикатор набора, если он есть
+                                currentAiMessage
+                                    .querySelector(".typing-indicator")
+                                    ?.remove();
+
+                                const token = data.token;
+                                const isThinking = data.in_thinking;
+
+                                // Создаем span для токена с соответствующим стилем
+                                const span = document.createElement("span");
+                                span.className = isThinking
+                                    ? "token-thinking"
+                                    : "";
+                                span.textContent = token;
+
+                                currentAiMessage.appendChild(span);
                                 scrollChatToBottom();
+                            }
+                            break;
+
+                        case "parsed_data":
+                            // Можно обработать распарсенные данные
+                            if (data.reasoning) {
+                                showReasoning(data.reasoning, "Рассуждения AI");
+                            }
+                            break;
+
+                        case "tables":
+                            if (data.tables && data.tables.length > 0) {
+                                displayTables(data.tables);
+                                switchTab("editor");
                             }
                             break;
 
                         case "end_generation":
                             isGenerating = false;
+                            updateStatus("Готов", "connected");
                             document.getElementById("stopBtn").style.display =
                                 "none";
-
-                            if (currentAiMessage) {
-                                parseAndDisplayResults(
-                                    currentAiMessage.textContent,
-                                );
-                            }
-
                             currentAiMessage = null;
-                            updateStatus("Готов");
-                            break;
 
-                        case "user_message":
-                            addMessage("user", data.content);
-                            break;
-
-                        case "assistant_message":
-                            addMessage("ai", data.content);
-                            parseAndDisplayResults(data.content);
-                            break;
-
-                        case "generation_stopped":
-                            isGenerating = false;
-                            document.getElementById("stopBtn").style.display =
-                                "none";
-                            if (currentAiMessage) {
-                                currentAiMessage.classList.remove("typing");
-                                currentAiMessage.textContent +=
-                                    " [Остановлено]";
-                                currentAiMessage = null;
-                            }
-                            updateStatus("Готов");
+                            // Форматируем markdown в последнем сообщении
+                            formatLastMessage();
                             break;
 
                         case "error":
                             isGenerating = false;
+                            updateStatus("Ошибка", "error");
                             document.getElementById("stopBtn").style.display =
                                 "none";
-                            addMessage("error", data.text);
-                            updateStatus("Ошибка");
+
+                            if (currentAiMessage) {
+                                currentAiMessage.innerHTML = "";
+                                const errorDiv = document.createElement("div");
+                                errorDiv.className = "message-error";
+                                errorDiv.textContent = `❌ Ошибка: ${data.content || data.text}`;
+                                currentAiMessage.appendChild(errorDiv);
+                            }
+
+                            currentAiMessage = null;
+                            break;
+
+                        case "pong":
+                            // Ответ на ping, ничего не делаем
+                            break;
+
+                        case "generation_stopped":
+                            isGenerating = false;
+                            updateStatus("Генерация остановлена", "info");
+                            document.getElementById("stopBtn").style.display =
+                                "none";
+
+                            if (currentAiMessage) {
+                                currentAiMessage.innerHTML +=
+                                    "\n\n[Генерация остановлена пользователем]";
+                                formatLastMessage();
+                            }
+
+                            currentAiMessage = null;
                             break;
                     }
                 } catch (error) {
@@ -780,10 +2363,11 @@
                 }
             }
 
-            // ЧАТ
             function sendMessage() {
                 const input = document.getElementById("chatInput");
                 const message = input.value.trim();
+                const enableThinking =
+                    document.getElementById("enableThinking").checked;
 
                 if (
                     !message ||
@@ -794,16 +2378,19 @@
                     return;
                 }
 
-                // Определяем чертежи для отправки
-                let drawingIds = Array.from(selectedDrawings);
-                if (drawingIds.length === 0) {
-                    // Если не выбраны конкретные, отправляем все (пустой массив - сервер сам выберет все)
-                    drawingIds = [];
-                }
+                // Добавляем сообщение пользователя
+                addMessage("user", message);
 
-                // Создаем сообщение AI
+                // Определяем чертежи для отправки
+                const drawingIds =
+                    selectedDrawings.size > 0
+                        ? Array.from(selectedDrawings)
+                        : [];
+
+                // Создаем сообщение AI с индикатором набора
                 currentAiMessage = addMessage("ai", "");
-                currentAiMessage.classList.add("typing");
+                currentAiMessage.innerHTML =
+                    '<div class="typing-indicator"><span></span><span></span><span></span></div>';
 
                 // Отправляем через WebSocket
                 ws.send(
@@ -811,164 +2398,37 @@
                         type: "chat",
                         text: message,
                         drawing_ids: drawingIds,
+                        enable_thinking: enableThinking,
                     }),
                 );
 
                 // Очищаем поле ввода
                 input.value = "";
-                updateStatus("Генерация ответа...");
+                updateStatus("AI анализирует...", "processing");
             }
 
             function stopGeneration() {
                 if (ws && ws.readyState === WebSocket.OPEN && isGenerating) {
-                    ws.send(JSON.stringify({ type: "stop" }));
-                }
-            }
-
-            // ОБРАБОТКА ОТВЕТОВ
-            function parseAndDisplayResults(text) {
-                try {
-                    const jsonMatch = text.match(/\{[\s\S]*\}/);
-
-                    if (jsonMatch) {
-                        try {
-                            const data = JSON.parse(jsonMatch[0]);
-
-                            if (
-                                data.materials &&
-                                Array.isArray(data.materials)
-                            ) {
-                                updateMaterialsTable(data.materials);
-                                switchTab("materials");
-                            }
-
-                            if (
-                                data.operations &&
-                                Array.isArray(data.operations)
-                            ) {
-                                updateOperationsTable(data.operations);
-                            }
-
-                            if (data.summary) {
-                                updateSummary(data.summary);
-                            }
-                        } catch (e) {
-                            console.log("Ответ не содержит JSON");
-                        }
-                    }
-                } catch (error) {
-                    console.error("Ошибка парсинга результатов:", error);
-                }
-            }
-
-            function updateMaterialsTable(materials) {
-                const tbody = document.getElementById("materialsTable");
-                tbody.innerHTML = "";
-
-                if (!materials || materials.length === 0) {
-                    tbody.innerHTML = `
-                    <tr>
-                        <td colspan="4" style="text-align: center; color: #94a3b8; padding: 20px;">
-                            Нет данных о материалах
-                        </td>
-                    </tr>
-                `;
-                    return;
-                }
-
-                materials.forEach((item) => {
-                    const row = document.createElement("tr");
-                    row.innerHTML = `
-                    <td>${item.name || "Не указано"}</td>
-                    <td>${item.quantity || 0}</td>
-                    <td>${item.unit || "шт"}</td>
-                    <td>${item.cost || 0}</td>
-                `;
-                    tbody.appendChild(row);
-                });
-            }
-
-            function updateOperationsTable(operations) {
-                const tbody = document.getElementById("operationsTable");
-                tbody.innerHTML = "";
-
-                if (!operations || operations.length === 0) {
-                    tbody.innerHTML = `
-                    <tr>
-                        <td colspan="3" style="text-align: center; color: #94a3b8; padding: 20px;">
-                            Нет данных об операциях
-                        </td>
-                    </tr>
-                `;
-                    return;
-                }
-
-                operations.forEach((item) => {
-                    const row = document.createElement("tr");
-                    row.innerHTML = `
-                    <td>${item.name || "Не указано"}</td>
-                    <td>${item.time || 0}</td>
-                    <td>${item.cost || 0}</td>
-                `;
-                    tbody.appendChild(row);
-                });
-            }
-
-            function updateSummary(summary) {
-                const container = document.getElementById("summaryContent");
-
-                if (!summary || Object.keys(summary).length === 0) {
-                    container.innerHTML = `
-                    <div style="color: #94a3b8; text-align: center; padding: 20px;">
-                        Нет сводных данных
-                    </div>
-                `;
-                    return;
-                }
-
-                let html =
-                    '<div style="display: flex; flex-direction: column; gap: 15px;">';
-
-                for (const [key, value] of Object.entries(summary)) {
-                    const label = key
-                        .replace(/_/g, " ")
-                        .replace(/\b\w/g, (l) => l.toUpperCase());
-                    html += `
-                    <div style="display: flex; justify-content: space-between; padding: 10px; background: #334155; border-radius: 6px;">
-                        <span>${label}:</span>
-                        <span style="font-weight: bold; color: #0d9488;">${value}</span>
-                    </div>
-                `;
-                }
-
-                html += "</div>";
-                container.innerHTML = html;
-            }
-
-            function updateChatHistory(messages) {
-                const container = document.getElementById("chatMessages");
-                container.innerHTML = "";
-
-                if (!messages || messages.length === 0) {
-                    addMessage(
-                        "ai",
-                        "Загрузите чертежи и задавайте вопросы. Модель видит ВСЕ загруженные чертежи сразу.",
+                    ws.send(
+                        JSON.stringify({
+                            type: "stop_generation",
+                        }),
                     );
-                    return;
                 }
-
-                messages.forEach((msg) => {
-                    addMessage(msg.role, msg.content);
-                });
             }
 
-            // УТИЛИТЫ
             function addMessage(type, text) {
                 const container = document.getElementById("chatMessages");
                 const messageDiv = document.createElement("div");
 
                 messageDiv.className = `message message-${type}`;
-                messageDiv.textContent = text;
+
+                if (type === "user") {
+                    messageDiv.textContent = text;
+                } else if (type === "ai") {
+                    // Для AI сообщений текст будет добавляться динамически
+                    messageDiv.textContent = text;
+                }
 
                 container.appendChild(messageDiv);
                 scrollChatToBottom();
@@ -976,12 +2436,130 @@
                 return messageDiv;
             }
 
+            function formatLastMessage() {
+                const container = document.getElementById("chatMessages");
+                const messages = container.querySelectorAll(".message-ai");
+                if (messages.length > 0) {
+                    const lastMessage = messages[messages.length - 1];
+                    // Используем marked для форматирования markdown
+                    try {
+                        const html = marked.parse(lastMessage.textContent);
+                        lastMessage.innerHTML = html;
+                    } catch (error) {
+                        console.error("Ошибка форматирования markdown:", error);
+                    }
+                }
+            }
+
+            function showReasoning(reasoningText, title = "Рассуждения AI") {
+                const container = document.getElementById("chatMessages");
+                const reasoningDiv = document.createElement("div");
+                reasoningDiv.className = "reasoning-container";
+                reasoningDiv.dataset.collapsed = "false";
+
+                reasoningDiv.innerHTML = `
+                <div class="reasoning-header">
+                    <span>🤔 ${title}</span>
+                    <button class="reasoning-toggle" onclick="toggleReasoning(this)">
+                        Свернуть
+                    </button>
+                </div>
+                <div class="reasoning-content">
+                    ${reasoningText.replace(/</g, "&lt;").replace(/>/g, "&gt;")}
+                </div>
+            `;
+
+                container.appendChild(reasoningDiv);
+                scrollChatToBottom();
+            }
+
+            function toggleReasoning(button) {
+                const container = button.closest(".reasoning-container");
+                const isCollapsed = container.dataset.collapsed === "true";
+
+                if (isCollapsed) {
+                    container.dataset.collapsed = "false";
+                    container.classList.remove("collapsed");
+                    button.textContent = "Свернуть";
+                } else {
+                    container.dataset.collapsed = "true";
+                    container.classList.add("collapsed");
+                    button.textContent = "Развернуть";
+                }
+            }
+
             function scrollChatToBottom() {
                 const container = document.getElementById("chatMessages");
                 container.scrollTop = container.scrollHeight;
             }
 
+            function clearChat() {
+                if (confirm("Очистить всю историю чата?")) {
+                    const container = document.getElementById("chatMessages");
+                    container.innerHTML = `
+                    <div class="message message-ai">
+                        👋 Привет! Я AI-ассистент CADread.<br><br>
+                        🔧 <strong>Что я умею:</strong><br>
+                        • Анализировать инженерные чертежи<br>
+                        • Определять материалы и операции<br>
+                        • Создавать сметы и таблицы<br>
+                        • Отвечать на вопросы по технологии<br><br>
+                        📤 Загрузите чертежи и начните диалог!
+                    </div>
+                `;
+                }
+            }
+
+            // ========== УПРАВЛЕНИЕ СЕССИЕЙ ==========
+            async function clearSession() {
+                if (
+                    confirm(
+                        "Начать новую сессию? Все текущие данные будут удалены.",
+                    )
+                ) {
+                    try {
+                        // Удаляем сессию на сервере
+                        if (sessionId) {
+                            await fetch(`/api/session/${sessionId}`, {
+                                method: "DELETE",
+                            });
+                        }
+
+                        // Сбрасываем состояние
+                        sessionId = null;
+                        selectedDrawings.clear();
+                        allDrawings = [];
+                        dynamicTabs.clear();
+
+                        // Закрываем WebSocket
+                        if (ws) {
+                            ws.close();
+                            ws = null;
+                        }
+
+                        // Обновляем интерфейс
+                        updateDrawingsList();
+                        document
+                            .getElementById("noDrawing")
+                            .classList.remove("hidden");
+                        document
+                            .getElementById("drawingContainer")
+                            .classList.add("hidden");
+
+                        // Создаем новую сессию
+                        await init();
+
+                        updateStatus("Новая сессия создана", "connected");
+                    } catch (error) {
+                        console.error("Ошибка очистки сессии:", error);
+                        updateStatus("Ошибка очистки сессии", "error");
+                    }
+                }
+            }
+
+            // ========== УТИЛИТЫ ==========
             function switchTab(tabName) {
+                // Скрываем все вкладки
                 document
                     .querySelectorAll(".tab-pane")
                     .forEach((pane) => pane.classList.add("hidden"));
@@ -989,31 +2567,130 @@
                     .querySelectorAll(".tab")
                     .forEach((tab) => tab.classList.remove("active"));
 
-                document
-                    .getElementById(`${tabName}Tab`)
-                    .classList.remove("hidden");
-                document
-                    .querySelector(`.tab[onclick*="${tabName}"]`)
-                    .classList.add("active");
+                // Показываем выбранную вкладку
+                const tabPane = document.getElementById(`${tabName}Tab`);
+                if (tabPane) {
+                    tabPane.classList.remove("hidden");
+                }
+
+                // Активируем кнопку вкладки
+                const tabButton = document.querySelector(
+                    `.tab[data-tab-id="${tabName}"]`,
+                );
+                if (tabButton) {
+                    tabButton.classList.add("active");
+                }
             }
 
-            function updateStatus(text) {
-                const statusBar = document.getElementById("statusBar");
-                if (statusBar) statusBar.textContent = text;
+            function updateStatus(text, type = "info") {
+                const statusBar = document.getElementById("statusText");
+                const indicator = document.getElementById("statusIndicator");
+
+                statusBar.textContent = text;
+                indicator.className = "status-indicator";
+
+                if (type === "connected") indicator.classList.add("connected");
+                if (type === "error") indicator.classList.add("error");
+                if (type === "processing")
+                    indicator.classList.add("processing");
+                if (type === "info") indicator.style.background = "#94a3b8";
             }
 
-            // ОБРАБОТЧИКИ СОБЫТИЙ
+            // ========== ЭКСПОРТ ==========
+            function exportTable(tableType) {
+                let data = [];
+                let filename = "";
+
+                if (tableType === "materials") {
+                    const rows = document.querySelectorAll(
+                        "#materialsTableBody tr",
+                    );
+                    rows.forEach((row) => {
+                        const cells = row.querySelectorAll("input");
+                        if (cells.length >= 4) {
+                            data.push([
+                                cells[0].value,
+                                cells[1].value,
+                                cells[2].value,
+                                cells[3].value,
+                            ]);
+                        }
+                    });
+                    filename = "materials.csv";
+                } else if (tableType === "operations") {
+                    const rows = document.querySelectorAll(
+                        "#operationsTableBody tr",
+                    );
+                    rows.forEach((row) => {
+                        const cells = row.querySelectorAll("input");
+                        if (cells.length >= 3) {
+                            data.push([
+                                cells[0].value,
+                                cells[1].value,
+                                cells[2].value,
+                            ]);
+                        }
+                    });
+                    filename = "operations.csv";
+                }
+
+                if (data.length === 0) {
+                    alert("Нет данных для экспорта");
+                    return;
+                }
+
+                const csv = data.map((row) => row.join(",")).join("\n");
+                const blob = new Blob([csv], { type: "text/csv" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
+
+            function exportSummary() {
+                const summaryDiv = document.getElementById("summaryContent");
+                const text = summaryDiv.textContent || summaryDiv.innerText;
+
+                if (!text || text.includes("Нет сводных данных")) {
+                    alert("Нет данных для экспорта");
+                    return;
+                }
+
+                const blob = new Blob([text], { type: "text/plain" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "summary.txt";
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
+
+            // ========== ЗАПУСК ==========
+            document.addEventListener("DOMContentLoaded", init);
+
+            // Обработчики клавиш
             document
                 .getElementById("chatInput")
-                .addEventListener("keydown", function (event) {
-                    if (event.key === "Enter" && !event.shiftKey) {
-                        event.preventDefault();
+                .addEventListener("keypress", function (e) {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
                         sendMessage();
                     }
                 });
 
-            // ЗАПУСК
-            document.addEventListener("DOMContentLoaded", init);
+            // Автоматическое изменение высоты textarea
+            document
+                .getElementById("chatInput")
+                .addEventListener("input", function () {
+                    this.style.height = "auto";
+                    this.style.height = Math.min(this.scrollHeight, 120) + "px";
+                });
         </script>
     </body>
 </html>
