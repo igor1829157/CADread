@@ -3,7 +3,6 @@ import base64
 import json
 import logging
 import uuid
-from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -24,197 +23,191 @@ PROMPTS_DIR.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="CADread")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-
-# ========== DATA CLASSES ==========
-@dataclass
-class Drawing:
-    id: str
-    filename: str
-    base64: str
-    url: str
-    size: int
-    uploaded_at: str
-
-
-@dataclass
-class ChatMessage:
-    role: str  # user, assistant, system
-    content: str
-    timestamp: str
-    drawing_ids: List[str] = field(default_factory=list)  # ID чертежей, прикрепленных к сообщению
-
-
-@dataclass
-class Session:
-    id: str
-    drawings: Dict[str, Drawing] = field(default_factory=dict)  # ID -> Drawing
-    messages: List[ChatMessage] = field(default_factory=list)
-    created_at: str = field(default_factory=lambda: datetime.now().isoformat())
-
-
-# ========== SESSION MANAGEMENT ==========
-sessions: Dict[str, Session] = {}
+# ========== СЕССИИ ==========
+sessions: Dict[str, Dict] = {}
 active_generations: Dict[str, asyncio.Task] = {}
 
 
 def create_session() -> str:
     """Создание новой сессии"""
     session_id = str(uuid.uuid4())[:8]
-    sessions[session_id] = Session(id=session_id)
+    sessions[session_id] = {
+        "id": session_id,
+        "created_at": datetime.now().isoformat(),
+        "drawings": [],
+        "current_drawing": None,
+        "chat_history": [],
+    }
     logger.info(f"Создана сессия: {session_id}")
     return session_id
 
 
-def get_session(session_id: str) -> Session:
+def get_session(session_id: str) -> Dict:
     """Получение сессии"""
     if session_id not in sessions:
-        sessions[session_id] = Session(id=session_id)
+        sessions[session_id] = {
+            "id": session_id,
+            "created_at": datetime.now().isoformat(),
+            "drawings": [],
+            "current_drawing": None,
+            "chat_history": [],
+        }
     return sessions[session_id]
 
 
-def add_drawing(session_id: str, drawing: Drawing) -> str:
-    """Добавление чертежа в сессию"""
-    session = get_session(session_id)
-    session.drawings[drawing.id] = drawing
-
-    # Добавляем системное сообщение о загрузке
-    session.messages.append(
-        ChatMessage(
-            role="system",
-            content=f"Загружен чертеж: {drawing.filename}",
-            timestamp=datetime.now().isoformat(),
-            drawing_ids=[drawing.id],
-        )
-    )
-
-    logger.info(f"Добавлен чертеж {drawing.id} в сессию {session_id}")
-    return drawing.id
-
-
-# ========== PROMPT MANAGEMENT ==========
+# ========== ПРОМПТЫ ==========
 def load_prompt(name: str) -> str:
     """Загрузка промпта из файла"""
     path = PROMPTS_DIR / f"{name}.md"
     if path.exists():
-        content = path.read_text(encoding="utf-8").strip()
-        logger.info(f"Загружен промпт {name}: {len(content)} символов")
-        return content
-    logger.warning(f"Промпт {name} не найден")
+        return path.read_text(encoding="utf-8").strip()
+    logger.warning(f"Промпт {name} не найден, используется дефолтный")
     return ""
 
 
-# ========== LLAMA.CPP CLIENT ==========
+# ========== LLAMA.CPP КЛИЕНТ ==========
 class LlamaClient:
     def __init__(self, base_url: str = LLAMA_URL):
         self.base_url = base_url.rstrip("/")
-        self.client = httpx.AsyncClient(timeout=120.0)
+        self.client = httpx.AsyncClient(timeout=60.0)
 
     async def close(self):
+        """Закрытие клиента"""
         await self.client.aclose()
 
-    def _build_multimodal_prompt(self, text: str, drawings: List[Drawing]) -> List[Dict]:
+    async def generate(self, prompt: str, image_base64: Optional[str] = None, stream: bool = False) -> Dict:
         """
-        Создает мультимодальный промпт с несколькими изображениями
-        Формат для Qwen3-VL: [img-1]{base64}[/img-1] [img-2]{base64}[/img-2] ...
+        Основной метод генерации текста через llama.cpp
+
+        Args:
+            prompt: Текст промпта
+            image_base64: Base64 изображения (опционально)
+            stream: Включить потоковую передачу
+
+        Returns:
+            Dict с результатом или ошибкой
         """
-        if not drawings:
-            # Только текст, если нет чертежей
-            return [{"role": "user", "content": text}]
+        # Формируем сообщения в формате OpenAI
+        messages = []
 
-        # Собираем все изображения в специальном формате
-        image_tags = []
-        for i, drawing in enumerate(drawings, 1):
-            image_tags.append(f"[img-{i}]{drawing.base64}[/img-{i}]")
+        if image_base64:
+            # Мультимодальный запрос с изображением
+            messages.append(
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}},
+                    ],
+                }
+            )
+        else:
+            # Текстовый запрос
+            messages.append({"role": "user", "content": prompt})
 
-        # Комбинируем изображения и текст
-        images_text = "\n".join(image_tags)
-        full_content = f"{images_text}\n\n{text}"
-
-        return [{"role": "user", "content": full_content}]
-
-    async def chat_completion(self, messages: List[Dict], stream: bool = False) -> Dict:
-        """
-        Отправляет запрос к OpenAI-совместимому API llama.cpp
-        """
-        endpoint = f"{self.base_url}/v1/chat/completions"
-
+        # Параметры запроса
         payload = {
-            "model": "qwen3-vl",
+            "model": "qwen3-vl",  # Имя модели (может быть любым)
             "messages": messages,
-            "max_tokens": 4096,
+            "max_tokens": 2048,
             "temperature": 0.1,
             "top_p": 0.9,
             "stream": stream,
         }
+
+        endpoint = f"{self.base_url}/v1/chat/completions"
 
         try:
             if stream:
                 return await self._stream_request(endpoint, payload)
             else:
                 return await self._regular_request(endpoint, payload)
+
         except Exception as e:
-            logger.error(f"Ошибка запроса: {e}")
+            logger.error(f"Ошибка запроса к llama.cpp: {e}")
             return {"success": False, "error": str(e)}
 
     async def _regular_request(self, endpoint: str, payload: Dict) -> Dict:
-        """Обычный запрос"""
+        """Обычный (не потоковый) запрос"""
         try:
             response = await self.client.post(endpoint, json=payload)
 
             if response.status_code == 200:
                 data = response.json()
 
-                if "choices" in data and data["choices"]:
-                    message = data["choices"][0].get("message", {})
-                    content = message.get("content", "")
+                # Извлекаем текст из ответа OpenAI формата
+                if "choices" in data and len(data["choices"]) > 0:
+                    choice = data["choices"][0]
+                    if "message" in choice:
+                        content = choice["message"].get("content", "")
+                    elif "text" in choice:
+                        content = choice["text"]
+                    else:
+                        content = str(data)
+
                     return {"success": True, "response": content.strip()}
                 else:
-                    return {"success": False, "error": "Нет ответа от модели"}
+                    return {"success": False, "error": "Нет choices в ответе"}
             else:
-                error_text = response.text[:200]
-                logger.error(f"HTTP {response.status_code}: {error_text}")
-                return {"success": False, "error": f"HTTP {response.status_code}"}
+                error_text = response.text[:500]
+                logger.error(f"HTTP ошибка {response.status_code}: {error_text}")
+                return {"success": False, "error": f"HTTP {response.status_code}: {error_text}"}
 
         except httpx.RequestError as e:
             logger.error(f"Ошибка соединения: {e}")
             return {"success": False, "error": f"Ошибка соединения: {e}"}
+        except json.JSONDecodeError as e:
+            logger.error(f"Ошибка парсинга JSON: {e}")
+            return {"success": False, "error": f"Ошибка парсинга ответа"}
 
     async def _stream_request(self, endpoint: str, payload: Dict) -> Dict:
-        """Потоковый запрос"""
+        """Потоковый запрос с обработкой SSE"""
         try:
-            headers = {"Accept": "text/event-stream"}
+            headers = {
+                "Accept": "text/event-stream",
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+            }
 
             async with self.client.stream("POST", endpoint, json=payload, headers=headers) as response:
                 if response.status_code != 200:
                     error_text = await response.aread()
                     return {"success": False, "error": f"HTTP {response.status_code}: {error_text[:200]}"}
 
+                # Собираем все токены
                 full_response = []
 
                 async for line in response.aiter_lines():
                     line = line.strip()
 
+                    if not line or line.startswith(":"):
+                        continue
+
                     if line.startswith("data: "):
-                        data = line[6:]
+                        data = line[6:]  # Убираем "data: "
 
                         if data == "[DONE]":
                             break
 
                         try:
                             chunk = json.loads(data)
-                            if "choices" in chunk and chunk["choices"]:
+
+                            if "choices" in chunk and len(chunk["choices"]) > 0:
                                 delta = chunk["choices"][0].get("delta", {})
                                 content = delta.get("content", "")
+
                                 if content:
                                     full_response.append(content)
+
                         except json.JSONDecodeError:
                             continue
 
+                # Собираем полный ответ
                 result = "".join(full_response).strip()
                 return {"success": True, "response": result}
 
         except Exception as e:
-            logger.error(f"Ошибка stream: {e}")
+            logger.error(f"Ошибка потокового запроса: {e}")
             return {"success": False, "error": str(e)}
 
 
@@ -229,13 +222,14 @@ async def get_root():
     try:
         with open("index.html", "r", encoding="utf-8") as f:
             return HTMLResponse(content=f.read())
-    except:
-        return HTMLResponse(content="<h1>CADread</h1><p>Загрузите чертежи и задавайте вопросы</p>")
+    except Exception as e:
+        logger.error(f"Ошибка загрузки index.html: {e}")
+        return HTMLResponse(content="<h1>CADread</h1><p>index.html не найден</p>")
 
 
 @app.post("/api/start")
 async def start_session():
-    """Создание сессии"""
+    """Создание новой сессии"""
     session_id = create_session()
     return JSONResponse({"success": True, "session_id": session_id})
 
@@ -246,39 +240,44 @@ async def upload_drawing(session_id: str = Form(...), file: UploadFile = File(..
     session = get_session(session_id)
 
     try:
+        # Читаем файл
         content = await file.read()
 
         if len(content) == 0:
             raise HTTPException(400, "Файл пустой")
 
+        # Проверяем, что это изображение
         if not file.content_type.startswith("image/"):
-            raise HTTPException(400, "Только изображения")
+            raise HTTPException(400, "Только изображения поддерживаются")
+
+        # Конвертируем в base64
+        image_base64 = base64.b64encode(content).decode("utf-8")
 
         # Создаем объект чертежа
-        drawing_id = str(uuid.uuid4())[:8]
-        drawing = Drawing(
-            id=drawing_id,
-            filename=file.filename,
-            base64=base64.b64encode(content).decode("utf-8"),
-            url=f"data:{file.content_type};base64,{base64.b64encode(content).decode('utf-8')}",
-            size=len(content),
-            uploaded_at=datetime.now().isoformat(),
-        )
+        drawing = {
+            "id": str(uuid.uuid4())[:8],
+            "filename": file.filename,
+            "content_type": file.content_type,
+            "base64": image_base64,
+            "url": f"data:{file.content_type};base64,{image_base64}",
+            "size": len(content),
+            "uploaded_at": datetime.now().isoformat(),
+        }
 
         # Добавляем в сессию
-        add_drawing(session_id, drawing)
+        session["drawings"].append(drawing)
+        session["current_drawing"] = drawing
 
-        logger.info(f"Загружен чертеж: {file.filename}")
+        logger.info(f"Загружен чертеж: {file.filename} ({len(content)} байт)")
 
         return JSONResponse(
             {
                 "success": True,
                 "drawing": {
-                    "id": drawing.id,
-                    "filename": drawing.filename,
-                    "url": drawing.url,
-                    "size": drawing.size,
-                    "uploaded_at": drawing.uploaded_at,
+                    "id": drawing["id"],
+                    "filename": drawing["filename"],
+                    "url": drawing["url"],
+                    "size": drawing["size"],
                 },
             }
         )
@@ -288,66 +287,21 @@ async def upload_drawing(session_id: str = Form(...), file: UploadFile = File(..
         raise HTTPException(500, f"Ошибка загрузки: {str(e)}")
 
 
-@app.get("/api/drawings/{session_id}")
-async def get_session_drawings(session_id: str):
-    """Получение всех чертежей сессии"""
-    session = get_session(session_id)
-
-    drawings_list = []
-    for drawing in session.drawings.values():
-        drawings_list.append(
-            {
-                "id": drawing.id,
-                "filename": drawing.filename,
-                "url": drawing.url,
-                "size": drawing.size,
-                "uploaded_at": drawing.uploaded_at,
-            }
-        )
-
-    return JSONResponse({"success": True, "drawings": drawings_list, "total": len(drawings_list)})
-
-
-@app.get("/api/messages/{session_id}")
-async def get_session_messages(session_id: str):
-    """Получение истории сообщений"""
-    session = get_session(session_id)
-
-    messages_list = []
-    for msg in session.messages:
-        messages_list.append(
-            {"role": msg.role, "content": msg.content, "timestamp": msg.timestamp, "drawing_ids": msg.drawing_ids}
-        )
-
-    return JSONResponse({"success": True, "messages": messages_list})
-
-
 @app.post("/api/analyze")
-async def analyze_drawing(session_id: str = Form(...), drawing_id: Optional[str] = Form(None)):
-    """Анализ конкретного чертежа для сметы"""
+async def analyze_drawing(session_id: str = Form(...)):
+    """Анализ чертежа для сметы"""
     session = get_session(session_id)
 
-    if not session.drawings:
-        raise HTTPException(400, "Нет загруженных чертежей")
+    if not session["current_drawing"]:
+        raise HTTPException(400, "Нет загруженного чертежа")
 
-    # Если не указан конкретный чертеж, берем последний
-    if drawing_id:
-        drawing = session.drawings.get(drawing_id)
-        if not drawing:
-            raise HTTPException(404, "Чертеж не найден")
-        drawings_to_analyze = [drawing]
-    else:
-        # Берем последний чертеж
-        last_drawing = list(session.drawings.values())[-1]
-        drawings_to_analyze = [last_drawing]
-
-    # Загружаем промпт для анализа
+    # Загружаем промпт для анализа сметы
     prompt_template = load_prompt("cost_analysis")
     if not prompt_template:
         prompt_template = """Ты инженер-сметчик. Проанализируй чертеж и верни ТОЛЬКО JSON в формате:
 {
   "materials": [
-    {"name": "Материал", "quantity": число, "unit": "ед.изм", "cost": число}
+    {"name": "Название материала", "quantity": число, "unit": "ед.изм", "cost": число}
   ],
   "operations": [
     {"name": "Операция", "time": число, "cost": число}
@@ -357,65 +311,84 @@ async def analyze_drawing(session_id: str = Form(...), drawing_id: Optional[str]
 
 Никаких пояснений, только JSON."""
 
-    # Строим промпт с чертежами
-    messages = llama_client._build_multimodal_prompt(prompt_template, drawings_to_analyze)
+    # Получаем изображение
+    drawing = session["current_drawing"]
 
-    # Отправляем запрос
-    result = await llama_client.chat_completion(messages, stream=False)
+    # Отправляем запрос к модели
+    result = await llama_client.generate(prompt_template, drawing["base64"], stream=False)
 
     if not result["success"]:
-        raise HTTPException(500, f"Ошибка модели: {result.get('error')}")
+        raise HTTPException(500, f"Ошибка модели: {result.get('error', 'Неизвестная ошибка')}")
 
-    # Добавляем ответ в историю
-    session.messages.append(
-        ChatMessage(
-            role="assistant",
-            content=result["response"],
-            timestamp=datetime.now().isoformat(),
-            drawing_ids=[d.id for d in drawings_to_analyze],
+    return JSONResponse({"success": True, "analysis": result["response"]})
+
+
+@app.get("/api/drawings/{session_id}")
+async def get_drawings(session_id: str):
+    """Получение списка чертежей сессии"""
+    session = get_session(session_id)
+
+    drawings = []
+    for d in session["drawings"]:
+        drawings.append(
+            {
+                "id": d["id"],
+                "filename": d["filename"],
+                "url": d["url"],
+                "size": d["size"],
+                "uploaded_at": d["uploaded_at"],
+                "is_current": d["id"] == session["current_drawing"]["id"] if session["current_drawing"] else False,
+            }
         )
-    )
 
     return JSONResponse(
-        {"success": True, "analysis": result["response"], "drawing_ids": [d.id for d in drawings_to_analyze]}
+        {
+            "success": True,
+            "drawings": drawings,
+            "current_id": session["current_drawing"]["id"] if session["current_drawing"] else None,
+        }
     )
 
 
-# ========== WEBSOCKET FOR REAL-TIME CHAT ==========
+@app.post("/api/drawing/switch")
+async def switch_drawing(session_id: str = Form(...), drawing_id: str = Form(...)):
+    """Переключение текущего чертежа"""
+    session = get_session(session_id)
+
+    for drawing in session["drawings"]:
+        if drawing["id"] == drawing_id:
+            session["current_drawing"] = drawing
+            logger.info(f"Переключен чертеж на: {drawing['filename']}")
+
+            return JSONResponse({"success": True, "message": f"Чертеж переключен на {drawing['filename']}"})
+
+    raise HTTPException(404, "Чертеж не найден")
+
+
+# ========== WEBSOCKET ДЛЯ ПОТОКОВОГО ЧАТА ==========
 @app.websocket("/ws/{session_id}")
 async def websocket_chat(websocket: WebSocket, session_id: str):
-    """WebSocket для чата со всеми чертежами"""
+    """WebSocket для потокового чата"""
     await websocket.accept()
 
     session = get_session(session_id)
     logger.info(f"WebSocket подключен: {session_id}")
 
     try:
-        # Отправляем текущее состояние
-        await websocket.send_json(
-            {
-                "type": "session_state",
-                "drawings": [{"id": d.id, "filename": d.filename, "url": d.url} for d in session.drawings.values()],
-                "messages": [
-                    {"role": m.role, "content": m.content, "drawing_ids": m.drawing_ids} for m in session.messages
-                ],
-            }
-        )
-
         while True:
-            # Ждем сообщение
+            # Ждем сообщение от клиента
             data = await websocket.receive_text()
 
             try:
                 message = json.loads(data)
-            except:
-                await websocket.send_json({"type": "error", "text": "Неверный JSON"})
+            except json.JSONDecodeError:
+                await websocket.send_json({"type": "error", "text": "Неверный формат JSON"})
                 continue
 
-            msg_type = message.get("type")
+            message_type = message.get("type")
 
-            if msg_type == "chat":
-                # Останавливаем предыдущую генерацию
+            if message_type == "chat":
+                # Останавливаем предыдущую генерацию, если есть
                 if session_id in active_generations:
                     task = active_generations[session_id]
                     task.cancel()
@@ -425,70 +398,41 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
                         pass
                     del active_generations[session_id]
 
-                # Получаем текст и выбранные чертежи
-                user_text = message.get("text", "").strip()
-                selected_drawing_ids = message.get("drawing_ids", [])  # ID выбранных чертежей
-
-                if not user_text:
+                # Получаем текст сообщения
+                user_message = message.get("text", "").strip()
+                if not user_message:
                     continue
 
-                # Определяем, какие чертежи использовать
-                if selected_drawing_ids:
-                    # Используем выбранные чертежи
-                    drawings_for_chat = []
-                    for drawing_id in selected_drawing_ids:
-                        if drawing_id in session.drawings:
-                            drawings_for_chat.append(session.drawings[drawing_id])
-                        else:
-                            await websocket.send_json({"type": "error", "text": f"Чертеж {drawing_id} не найден"})
-                            continue
-                else:
-                    # Если чертежи не выбраны, используем ВСЕ чертежи сессии
-                    drawings_for_chat = list(session.drawings.values())
-
-                # Добавляем сообщение пользователя в историю
-                user_message = ChatMessage(
-                    role="user",
-                    content=user_text,
-                    timestamp=datetime.now().isoformat(),
-                    drawing_ids=[d.id for d in drawings_for_chat],
-                )
-                session.messages.append(user_message)
-
-                # Отправляем сообщение пользователя на клиент
-                await websocket.send_json(
-                    {
-                        "type": "user_message",
-                        "content": user_text,
-                        "drawing_ids": [d.id for d in drawings_for_chat],
-                        "timestamp": user_message.timestamp,
-                    }
+                # Добавляем в историю
+                session["chat_history"].append(
+                    {"role": "user", "content": user_message, "timestamp": datetime.now().isoformat()}
                 )
 
-                # Подготавливаем промпт для модели
+                # Загружаем промпт для чата
                 prompt_template = load_prompt("chat")
                 if not prompt_template:
-                    prompt_template = """Ты инженер-технолог. У тебя есть доступ ко всем загруженным чертежам.
-Отвечай кратко и по делу, анализируя ВСЕ предоставленные чертежи.
-Если нужно сравнить разные чертежи или найти общие элементы - сделай это.
-Отвечай на основе ВСЕХ чертежей."""
+                    prompt_template = "Ты инженер-технолог. Отвечай кратко и по делу на вопросы о чертежах."
 
-                # Добавляем контекст из истории
-                context = ""
-                for msg in session.messages[-5:]:  # Последние 5 сообщений
-                    role = "Пользователь" if msg.role == "user" else "Ассистент"
-                    context += f"{role}: {msg.content}\n"
+                # Формируем полный промпт с историей
+                full_prompt = f"{prompt_template}\n\n"
 
-                full_prompt = f"{prompt_template}\n\n{context}Пользователь: {user_text}\n\nУчитывай ВСЕ чертежи при ответе.\nАссистент:"
+                # Добавляем последние 3 сообщения из истории
+                for msg in session["chat_history"][-3:]:
+                    role = "Пользователь" if msg["role"] == "user" else "Ассистент"
+                    full_prompt += f"{role}: {msg['content']}\n"
 
-                # Запускаем генерацию
-                task = asyncio.create_task(
-                    generate_with_all_drawings(websocket, session_id, full_prompt, drawings_for_chat)
-                )
+                full_prompt += f"Пользователь: {user_message}\nАссистент:"
+
+                # Получаем текущий чертеж
+                drawing = session["current_drawing"]
+                image_base64 = drawing["base64"] if drawing else None
+
+                # Создаем задачу генерации
+                task = asyncio.create_task(stream_generation(websocket, session_id, full_prompt, image_base64))
                 active_generations[session_id] = task
 
-            elif msg_type == "stop":
-                # Остановка генерации
+            elif message_type == "stop":
+                # Останавливаем генерацию
                 if session_id in active_generations:
                     task = active_generations[session_id]
                     task.cancel()
@@ -498,10 +442,12 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
                         pass
                     del active_generations[session_id]
 
-                    await websocket.send_json({"type": "generation_stopped"})
+                    await websocket.send_json({"type": "stopped", "text": "Генерация остановлена"})
 
     except WebSocketDisconnect:
         logger.info(f"WebSocket отключен: {session_id}")
+
+        # Очищаем задачу генерации
         if session_id in active_generations:
             task = active_generations[session_id]
             task.cancel()
@@ -510,95 +456,94 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
             except asyncio.CancelledError:
                 pass
             del active_generations[session_id]
+
     except Exception as e:
         logger.error(f"Ошибка WebSocket: {e}")
+        try:
+            await websocket.send_json({"type": "error", "text": f"Ошибка: {str(e)}"})
+        except:
+            pass
 
 
-async def generate_with_all_drawings(websocket: WebSocket, session_id: str, prompt: str, drawings: List[Drawing]):
-    """Генерация ответа с учетом ВСЕХ чертежей"""
+async def stream_generation(websocket: WebSocket, session_id: str, prompt: str, image_base64: Optional[str] = None):
+    """Потоковая генерация ответа"""
     try:
         session = get_session(session_id)
 
         # Отправляем начало генерации
         await websocket.send_json({"type": "start_generation"})
 
-        # Строим мультимодальный промпт со всеми чертежами
-        messages = llama_client._build_multimodal_prompt(prompt, drawings)
-
-        # Выполняем запрос к модели
-        result = await llama_client.chat_completion(messages, stream=False)
+        # Выполняем генерацию
+        result = await llama_client.generate(prompt, image_base64, stream=False)
 
         if result["success"]:
             response_text = result["response"]
 
-            # Симулируем потоковую передачу для эффекта набора
-            chunk_size = 5
+            # Отправляем ответ по частям (симулируем поток)
+            chunk_size = 10
             for i in range(0, len(response_text), chunk_size):
                 chunk = response_text[i : i + chunk_size]
                 await websocket.send_json({"type": "token", "token": chunk})
-                await asyncio.sleep(0.01)
+                await asyncio.sleep(0.01)  # Небольшая задержка для эффекта потока
 
             # Отправляем завершение
             await websocket.send_json({"type": "end_generation"})
 
-            # Добавляем ответ в историю
-            assistant_message = ChatMessage(
-                role="assistant",
-                content=response_text,
-                timestamp=datetime.now().isoformat(),
-                drawing_ids=[d.id for d in drawings],
-            )
-            session.messages.append(assistant_message)
-
-            # Отправляем полное сообщение на клиент
-            await websocket.send_json(
-                {
-                    "type": "assistant_message",
-                    "content": response_text,
-                    "drawing_ids": [d.id for d in drawings],
-                    "timestamp": assistant_message.timestamp,
-                }
+            # Добавляем в историю
+            session["chat_history"].append(
+                {"role": "assistant", "content": response_text, "timestamp": datetime.now().isoformat()}
             )
 
         else:
-            await websocket.send_json({"type": "error", "text": f"Ошибка: {result.get('error', 'Неизвестная ошибка')}"})
+            # Ошибка генерации
+            await websocket.send_json(
+                {"type": "error", "text": f"Ошибка генерации: {result.get('error', 'Неизвестная ошибка')}"}
+            )
 
     except asyncio.CancelledError:
-        logger.info(f"Генерация отменена для {session_id}")
+        # Генерация была отменена
+        logger.info(f"Генерация отменена для сессии {session_id}")
         raise
+
     except Exception as e:
-        logger.error(f"Ошибка генерации: {e}")
-        await websocket.send_json({"type": "error", "text": f"Ошибка генерации: {str(e)}"})
+        logger.error(f"Ошибка в stream_generation: {e}")
+        try:
+            await websocket.send_json({"type": "error", "text": f"Ошибка: {str(e)}"})
+        except:
+            pass
 
 
-# ========== SERVER STARTUP ==========
+# ========== ЗАПУСК СЕРВЕРА ==========
 @app.on_event("startup")
 async def startup_event():
+    """Действия при запуске сервера"""
     logger.info("=" * 60)
-    logger.info("🚀 CADread Server Starting")
-    logger.info(f"🤖 Llama URL: {LLAMA_URL}")
-    logger.info(f"📁 Prompts dir: {PROMPTS_DIR.absolute()}")
+    logger.info("🚀 Запуск CADread сервера")
+    logger.info(f"📁 Промпты: {PROMPTS_DIR.absolute()}")
+    logger.info(f"🤖 Модель: {LLAMA_URL}")
     logger.info("=" * 60)
 
-    # Проверка доступности llama.cpp
+    # Проверяем доступность llama.cpp сервера
     try:
+        health_url = f"{LLAMA_URL}/health"
         async with httpx.AsyncClient() as client:
-            response = await client.get(f"{LLAMA_URL}/health", timeout=5)
+            response = await client.get(health_url, timeout=5.0)
             if response.status_code == 200:
-                logger.info("✅ Llama.cpp server is available")
+                logger.info("✅ Сервер llama.cpp доступен")
             else:
-                logger.warning(f"⚠️  Llama.cpp responded with {response.status_code}")
+                logger.warning(f"⚠️  Сервер llama.cpp ответил с кодом {response.status_code}")
     except Exception as e:
-        logger.warning(f"⚠️  Cannot reach llama.cpp: {e}")
+        logger.warning(f"⚠️  Не удалось проверить сервер llama.cpp: {e}")
 
 
 @app.on_event("shutdown")
 async def shutdown_event():
+    """Действия при остановке сервера"""
     await llama_client.close()
-    logger.info("Server shutdown")
+    logger.info("Сервер остановлен")
 
 
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=80, log_level="info")
+    uvicorn.run(app, host="0.0.0.0", port=80, log_level="info", access_log=True)
