@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="ru">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>CADread - Анализ чертежей</title>
+        <style>
+            /* БАЗОВЫЕ СТИЛИ */
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            body {
+                background: #0f172a;
+                color: #f1f5f9;
+                font-family: system-ui, sans-serif;
+                height: 100vh;
+                overflow: hidden;
+            }
+
+            /* ОСНОВНОЙ КОНТЕЙНЕР */
+            .app {
+                display: flex;
+                height: 100vh;
+                width: 100vw;
+            }
+
+            /* ЛЕВАЯ ПАНЕЛЬ */
+            .left-panel {
+                width: 300px;
+                background: #1e293b;
+                border-right: 1px solid #334155;
+                display: flex;
+                flex-direction: column;
+            }
+
+            .panel-header {
+                padding: 20px;
+                border-bottom: 1px solid #334155;
+            }
+
+            .upload-area {
+                border: 2px dashed #475569;
+                border-radius: 8px;
+                padding: 25px;
+                text-align: center;
+                margin: 15px 0;
+                cursor: pointer;
+                transition: all 0.3s;
+            }
+
+            .upload-area:hover {
+                border-color: #0d9488;
+                background: rgba(13, 148, 136, 0.05);
+            }
+
+            .drawings-list {
+                flex: 1;
+                overflow-y: auto;
+                padding: 15px;
+            }
+
+            .drawing-item {
+                background: rgba(255, 255, 255, 0.05);
+                border: 1px solid #334155;
+                border-radius: 6px;
+                padding: 10px;
+                margin-bottom: 8px;
+                cursor: pointer;
+                transition: all 0.2s;
+            }
+
+            .drawing-item:hover {
+                border-color: #0d9488;
+            }
+
+            .drawing-item.active {
+                border-color: #0d9488;
+                background: rgba(13, 148, 136, 0.1);
+            }
+
+            /* ЦЕНТРАЛЬНАЯ ОБЛАСТЬ */
+            .center-area {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+            }
+
+            .drawing-view {
+                flex: 1;
+                background: #1e293b;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 20px;
+            }
+
+            .drawing-view img {
+                max-width: 100%;
+                max-height: 100%;
+                border-radius: 8px;
+            }
+
+            .results-panel {
+                height: 300px;
+                background: #1e293b;
+                border-top: 1px solid #334155;
+                padding: 20px;
+                overflow: auto;
+            }
+
+            /* ПРАВАЯ ПАНЕЛЬ */
+            .right-panel {
+                width: 400px;
+                background: #1e293b;
+                border-left: 1px solid #334155;
+                display: flex;
+                flex-direction: column;
+            }
+
+            .chat-header {
+                padding: 20px;
+                border-bottom: 1px solid #334155;
+            }
+
+            .chat-messages {
+                flex: 1;
+                overflow-y: auto;
+                padding: 20px;
+            }
+
+            .message {
+                margin-bottom: 15px;
+                padding: 12px 16px;
+                border-radius: 12px;
+                max-width: 85%;
+                animation: fadeIn 0.3s ease;
+            }
+
+            @keyframes fadeIn {
+                from {
+                    opacity: 0;
+                    transform: translateY(10px);
+                }
+                to {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+            }
+
+            .message.user {
+                background: #0d9488;
+                margin-left: auto;
+                border-bottom-right-radius: 4px;
+            }
+
+            .message.ai {
+                background: #334155;
+                margin-right: auto;
+                border-bottom-left-radius: 4px;
+            }
+
+            .chat-input {
+                padding: 20px;
+                border-top: 1px solid #334155;
+            }
+
+            .chat-input textarea {
+                width: 100%;
+                background: rgba(255, 255, 255, 0.05);
+                border: 1px solid #475569;
+                border-radius: 8px;
+                padding: 12px;
+                color: #f1f5f9;
+                resize: none;
+                height: 60px;
+                font-size: 14px;
+            }
+
+            .chat-input textarea:focus {
+                outline: none;
+                border-color: #0d9488;
+            }
+
+            /* КНОПКИ */
+            .btn {
+                background: #0d9488;
+                color: white;
+                border: none;
+                border-radius: 8px;
+                padding: 12px 20px;
+                cursor: pointer;
+                font-weight: 600;
+                transition: all 0.2s;
+                width: 100%;
+                margin-top: 10px;
+            }
+
+            .btn:hover {
+                background: #0f766e;
+            }
+
+            .btn-success {
+                background: #10b981;
+            }
+
+            .btn-success:hover {
+                background: #0da271;
+            }
+
+            /* ТАБЛИЦА */
+            table {
+                width: 100%;
+                border-collapse: collapse;
+                margin-top: 15px;
+            }
+
+            th,
+            td {
+                border: 1px solid #475569;
+                padding: 10px;
+                text-align: left;
+            }
+
+            th {
+                background: #334155;
+            }
+
+            /* СКРОЛЛБАР */
+            ::-webkit-scrollbar {
+                width: 6px;
+            }
+
+            ::-webkit-scrollbar-track {
+                background: rgba(255, 255, 255, 0.05);
+            }
+
+            ::-webkit-scrollbar-thumb {
+                background: #0d9488;
+                border-radius: 3px;
+            }
+
+            /* УТИЛИТЫ */
+            .hidden {
+                display: none !important;
+            }
+            .loading {
+                text-align: center;
+                padding: 40px;
+                color: #0d9488;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="app">
+            <!-- ЛЕВАЯ ПАНЕЛЬ -->
+            <div class="left-panel">
+                <div class="panel-header">
+                    <h2>📐 Чертежи</h2>
+
+                    <div class="upload-area" onclick="uploadDrawing()">
+                        <div style="font-size: 48px; margin-bottom: 10px">
+                            📎
+                        </div>
+                        <div>Загрузить чертеж</div>
+                        <div
+                            style="
+                                color: #94a3b8;
+                                font-size: 14px;
+                                margin-top: 5px;
+                            "
+                        >
+                            PNG, JPG, JPEG
+                        </div>
+                    </div>
+
+                    <input
+                        type="file"
+                        id="fileInput"
+                        accept="image/*"
+                        style="display: none"
+                    />
+
+                    <button
+                        class="btn btn-success"
+                        onclick="analyzeDrawing()"
+                        id="analyzeBtn"
+                    >
+                        📊 Анализ сметы
+                    </button>
+                </div>
+
+                <div class="drawings-list" id="drawingsList">
+                    <!-- Чертежи появятся здесь -->
+                </div>
+            </div>
+
+            <!-- ЦЕНТРАЛЬНАЯ ОБЛАСТЬ -->
+            <div class="center-area">
+                <!-- ПРОСМОТР ЧЕРТЕЖА -->
+                <div class="drawing-view" id="drawingView">
+                    <div class="loading">
+                        <div style="font-size: 64px; margin-bottom: 20px">
+                            📐
+                        </div>
+                        <div>Загрузите чертеж</div>
+                    </div>
+                    <img id="drawingImage" class="hidden" />
+                </div>
+
+                <!-- РЕЗУЛЬТАТЫ -->
+                <div class="results-panel" id="resultsPanel">
+                    <h3>📋 Результаты анализа</h3>
+                    <div id="resultsContent">
+                        <!-- Результаты появятся здесь -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- ПРАВАЯ ПАНЕЛЬ - ЧАТ -->
+            <div class="right-panel">
+                <div class="chat-header">
+                    <h2>💬 Чат с ИИ</h2>
+                    <div
+                        style="color: #94a3b8; font-size: 14px; margin-top: 5px"
+                    >
+                        Qwen3-VL 30B
+                    </div>
+                </div>
+
+                <div class="chat-messages" id="chatMessages">
+                    <div class="message ai">
+                        <strong>ИИ:</strong> Загрузите чертеж для анализа
+                    </div>
+                </div>
+
+                <div class="chat-input">
+                    <textarea
+                        id="chatInput"
+                        placeholder="Введите сообщение..."
+                        onkeydown="handleChatKey(event)"
+                    ></textarea>
+                    <button class="btn" onclick="sendChatMessage()">
+                        Отправить
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <script>
+            // ========== ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ==========
+            let sessionId = null;
+            let currentDrawing = null;
+            let ws = null;
+
+            // ========== ИНИЦИАЛИЗАЦИЯ ==========
+            async function init() {
+                try {
+                    const res = await fetch("/api/start", { method: "POST" });
+                    const data = await res.json();
+
+                    if (data.success) {
+                        sessionId = data.session_id;
+                        console.log("✅ Сессия создана:", sessionId);
+                        connectWebSocket();
+                    }
+                } catch (e) {
+                    console.error("❌ Ошибка инициализации:", e);
+                }
+            }
+
+            // ========== ЗАГРУЗКА ЧЕРТЕЖА ==========
+            async function uploadDrawing() {
+                const input = document.createElement("input");
+                input.type = "file";
+                input.accept = "image/*";
+
+                input.onchange = async (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+
+                    addMessage("system", `📤 Загрузка: ${file.name}...`);
+
+                    try {
+                        const formData = new FormData();
+                        formData.append("session_id", sessionId);
+                        formData.append("file", file);
+
+                        const res = await fetch("/api/upload", {
+                            method: "POST",
+                            body: formData,
+                        });
+
+                        const data = await res.json();
+
+                        if (data.success) {
+                            currentDrawing = data.drawing;
+                            updateDrawingView();
+                            loadDrawingsList();
+
+                            addMessage(
+                                "system",
+                                `✅ Чертеж "${file.name}" загружен`,
+                            );
+                            addMessage(
+                                "ai",
+                                'Чертеж загружен. Нажмите "Анализ сметы" для получения сметы.',
+                            );
+                        } else {
+                            addMessage(
+                                "system",
+                                `❌ Ошибка: ${data.error || "неизвестная"}`,
+                            );
+                        }
+                    } catch (e) {
+                        console.error("❌ Ошибка загрузки:", e);
+                        addMessage("system", "❌ Ошибка загрузки");
+                    }
+                };
+
+                input.click();
+            }
+
+            function updateDrawingView() {
+                const container = document.getElementById("drawingView");
+                const img = document.getElementById("drawingImage");
+
+                if (!currentDrawing) {
+                    container.innerHTML = `
+                    <div class="loading">
+                        <div style="font-size: 64px; margin-bottom: 20px;">📐</div>
+                        <div>Загрузите чертеж</div>
+                    </div>
+                `;
+                    return;
+                }
+
+                container.innerHTML = "";
+                img.src = currentDrawing.display_url;
+                img.classList.remove("hidden");
+                container.appendChild(img);
+            }
+
+            // ========== АНАЛИЗ ЧЕРТЕЖА ==========
+            async function analyzeDrawing() {
+                if (!currentDrawing) {
+                    alert("Сначала загрузите чертеж");
+                    return;
+                }
+
+                const btn = document.getElementById("analyzeBtn");
+                btn.disabled = true;
+                btn.textContent = "⏳ Анализ...";
+
+                addMessage("user", "Запускаю анализ сметы...");
+
+                try {
+                    const formData = new FormData();
+                    formData.append("session_id", sessionId);
+
+                    const res = await fetch("/api/analyze", {
+                        method: "POST",
+                        body: formData,
+                    });
+
+                    const data = await res.json();
+
+                    if (data.success) {
+                        displayAnalysisResults(data.analysis);
+                        addMessage("ai", "✅ Анализ сметы завершен!");
+                    } else {
+                        addMessage(
+                            "ai",
+                            `❌ Ошибка: ${data.error || "неизвестная"}`,
+                        );
+                    }
+                } catch (e) {
+                    console.error("❌ Ошибка анализа:", e);
+                    addMessage("ai", "❌ Ошибка анализа");
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = "📊 Анализ сметы";
+                }
+            }
+
+            function displayAnalysisResults(data) {
+                const container = document.getElementById("resultsContent");
+
+                try {
+                    // Пытаемся найти JSON в ответе
+                    const jsonMatch = data.match(/\{[\s\S]*\}/);
+
+                    if (jsonMatch) {
+                        const parsed = JSON.parse(jsonMatch[0]);
+
+                        if (
+                            parsed.materials &&
+                            Array.isArray(parsed.materials)
+                        ) {
+                            let html = "<table>";
+                            html +=
+                                "<tr><th>Материал</th><th>Кол-во</th><th>Ед.</th><th>Стоимость</th></tr>";
+
+                            parsed.materials.forEach((mat) => {
+                                html += `
+                                <tr>
+                                    <td>${mat.name || ""}</td>
+                                    <td>${mat.quantity || 0}</td>
+                                    <td>${mat.unit || ""}</td>
+                                    <td><strong>${mat.cost || 0}</strong></td>
+                                </tr>`;
+                            });
+
+                            html += "</table>";
+
+                            if (parsed.summary && parsed.summary.total) {
+                                html += `
+                                <div style="margin-top: 20px; padding: 15px; background: rgba(16,185,129,0.1); border-radius: 8px;">
+                                    <strong>💰 Итого: ${parsed.summary.total}</strong>
+                                </div>`;
+                            }
+
+                            container.innerHTML = html;
+                        } else {
+                            container.innerHTML = `<pre>${JSON.stringify(parsed, null, 2)}</pre>`;
+                        }
+                    } else {
+                        container.innerHTML = `<pre style="white-space: pre-wrap;">${data}</pre>`;
+                    }
+                } catch (e) {
+                    container.innerHTML = `<pre style="white-space: pre-wrap;">${data}</pre>`;
+                }
+            }
+
+            // ========== СПИСОК ЧЕРТЕЖЕЙ ==========
+            async function loadDrawingsList() {
+                if (!sessionId) return;
+
+                try {
+                    const res = await fetch(`/api/drawings/${sessionId}`);
+                    const data = await res.json();
+
+                    if (data.success && data.drawings.length > 0) {
+                        const container =
+                            document.getElementById("drawingsList");
+                        container.innerHTML = "";
+
+                        data.drawings.forEach((d) => {
+                            const div = document.createElement("div");
+                            div.className = "drawing-item";
+                            if (currentDrawing && d.id === currentDrawing.id) {
+                                div.classList.add("active");
+                            }
+
+                            div.innerHTML = `
+                            <div><strong>${d.filename}</strong></div>
+                            <div style="color: #94a3b8; font-size: 12px; margin-top: 5px;">
+                                ${d.width}×${d.height}
+                            </div>
+                        `;
+
+                            div.onclick = () => selectDrawing(d);
+                            container.appendChild(div);
+                        });
+                    }
+                } catch (e) {
+                    console.error("❌ Ошибка загрузки списка:", e);
+                }
+            }
+
+            function selectDrawing(drawing) {
+                currentDrawing = drawing;
+                updateDrawingView();
+                loadDrawingsList();
+
+                if (drawing.analysis) {
+                    displayAnalysisResults(drawing.analysis);
+                }
+            }
+
+            // ========== WEB SOCKET ==========
+            function connectWebSocket() {
+                if (!sessionId) return;
+
+                const protocol =
+                    window.location.protocol === "https:" ? "wss:" : "ws:";
+                const host = window.location.host;
+
+                ws = new WebSocket(`${protocol}//${host}/ws/${sessionId}`);
+
+                ws.onopen = () => {
+                    console.log("✅ WebSocket подключен");
+                };
+
+                ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+
+                        if (data.type === "chat") {
+                            addMessage(data.role, data.text);
+                        } else if (data.type === "connected") {
+                            console.log("WebSocket:", data.message);
+                        }
+                    } catch (e) {
+                        console.error("❌ Ошибка парсинга WebSocket:", e);
+                    }
+                };
+
+                ws.onerror = (error) => {
+                    console.error("❌ WebSocket ошибка:", error);
+                };
+
+                ws.onclose = () => {
+                    console.log("🔌 WebSocket закрыт");
+                };
+            }
+
+            function sendChatMessage() {
+                const input = document.getElementById("chatInput");
+                const text = input.value.trim();
+
+                if (!text || !ws || ws.readyState !== WebSocket.OPEN) {
+                    return;
+                }
+
+                addMessage("user", text);
+
+                ws.send(
+                    JSON.stringify({
+                        type: "chat",
+                        text: text,
+                    }),
+                );
+
+                input.value = "";
+            }
+
+            function handleChatKey(event) {
+                if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    sendChatMessage();
+                }
+            }
+
+            function addMessage(role, text) {
+                const container = document.getElementById("chatMessages");
+                const div = document.createElement("div");
+                div.className = `message ${role}`;
+                div.innerHTML = `<strong>${role === "user" ? "Вы" : "ИИ"}:</strong> ${text}`;
+                container.appendChild(div);
+                container.scrollTop = container.scrollHeight;
+            }
+
+            // ========== ЗАПУСК ==========
+            document.addEventListener("DOMContentLoaded", init);
+        </script>
+    </body>
+</html>
