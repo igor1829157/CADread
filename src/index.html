@@ -912,12 +912,6 @@
                         onchange="handleFileSelect(event)"
                     />
                     <button
-                        class="btn btn-secondary"
-                        onclick="selectAllDrawings()"
-                    >
-                        <span>✓</span> Выбрать все
-                    </button>
-                    <button
                         class="btn"
                         onclick="analyzeSelectedDrawings()"
                         style="
@@ -929,13 +923,6 @@
                         "
                     >
                         <span>🤖</span> Анализировать выбранные
-                    </button>
-                    <button
-                        class="btn btn-secondary"
-                        onclick="clearSession()"
-                        style="margin-top: 10px"
-                    >
-                        <span>🔄</span> Новая сессия
                     </button>
                 </div>
 
@@ -1023,20 +1010,6 @@
                             data-tab-id="operations"
                         >
                             ⚙️ Операции
-                        </button>
-                        <button
-                            class="tab"
-                            onclick="switchTab('summary')"
-                            data-tab-id="summary"
-                        >
-                            📊 Сводка
-                        </button>
-                        <button
-                            class="tab"
-                            onclick="switchTab('editor')"
-                            data-tab-id="editor"
-                        >
-                            📝 Редактор
                         </button>
                         <!-- Динамические вкладки будут добавляться здесь -->
                     </div>
@@ -1160,85 +1133,6 @@
                                         </tr>
                                     </tbody>
                                 </table>
-                            </div>
-                        </div>
-
-                        <!-- ВКЛАДКА СВОДКА -->
-                        <div id="summaryTab" class="tab-pane hidden">
-                            <div class="editor-controls">
-                                <button
-                                    class="btn btn-small"
-                                    onclick="exportSummary()"
-                                >
-                                    <span>📥</span> Экспорт JSON
-                                </button>
-                                <button
-                                    class="btn btn-small"
-                                    onclick="refreshSummary()"
-                                >
-                                    <span>🔄</span> Обновить
-                                </button>
-                            </div>
-                            <div style="padding: 20px; overflow-y: auto">
-                                <div id="summaryContent">
-                                    <div
-                                        style="
-                                            color: #94a3b8;
-                                            text-align: center;
-                                            padding: 40px;
-                                        "
-                                    >
-                                        Сводные данные появятся после анализа
-                                        чертежей
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- ВКЛАДКА РЕДАКТОР -->
-                        <div id="editorTab" class="tab-pane hidden">
-                            <div class="editor-controls">
-                                <input
-                                    type="text"
-                                    id="sqlCommand"
-                                    class="sql-input"
-                                    placeholder="Пример: SELECT * WHERE Стоимость > 1000"
-                                    onkeypress="
-                                        if (event.key === 'Enter') executeSQL();
-                                    "
-                                />
-                                <button
-                                    class="btn btn-small"
-                                    onclick="executeSQL()"
-                                >
-                                    <span>▶️</span> Выполнить SQL
-                                </button>
-                                <button
-                                    class="btn btn-small btn-secondary"
-                                    onclick="resetTable()"
-                                >
-                                    <span>🔄</span> Сброс
-                                </button>
-                                <button
-                                    class="btn btn-small"
-                                    onclick="exportSpreadsheet()"
-                                >
-                                    <span>📥</span> Экспорт
-                                </button>
-                            </div>
-                            <div class="spreadsheet-wrapper">
-                                <div id="spreadsheetContainer">
-                                    <div
-                                        style="
-                                            color: #94a3b8;
-                                            text-align: center;
-                                            padding: 40px;
-                                        "
-                                    >
-                                        Табличные данные появятся после анализа
-                                        чертежей
-                                    </div>
-                                </div>
                             </div>
                         </div>
 
@@ -1619,7 +1513,7 @@
 
                         // Показываем результаты
                         displayTables(data.tables || []);
-                        switchTab("editor");
+                        switchTab("materials");
 
                         // Добавляем сообщение в чат
                         addMessage(
@@ -1665,11 +1559,8 @@
 
                 newTab.onclick = () => switchToDynamicTab(tabId);
 
-                // Добавляем вкладку перед вкладкой "Редактор"
-                const editorTab = document.querySelector(
-                    '.tab[data-tab-id="editor"]',
-                );
-                tabsHeader.insertBefore(newTab, editorTab);
+                // Добавляем вкладку в конец перед статическими вкладками
+                tabsHeader.appendChild(newTab);
 
                 // Создаем контент вкладки
                 const tabsContent = document.getElementById("tabsContent");
@@ -1792,8 +1683,8 @@
                     // Удаляем данные из памяти
                     dynamicTabs.delete(tabId);
 
-                    // Переключаемся на вкладку редактора
-                    switchTab("editor");
+                    // Переключаемся на первую вкладку
+                    switchTab("materials");
                 }
             }
 
@@ -1857,31 +1748,11 @@
                     else if (table.type === "operations" && table.data) {
                         updateOperationsTable(table.data);
                     }
-                    // Если это сводка
-                    else if (table.type === "summary" && table.data) {
-                        if (Array.isArray(table.data)) {
-                            const summaryObj = {};
-                            table.data.forEach((row, i) => {
-                                if (row.length >= 2) {
-                                    summaryObj[`item_${i}`] =
-                                        `${row[0]}: ${row[1]}`;
-                                }
-                            });
-                            updateSummary(summaryObj);
-                        } else if (typeof table.data === "object") {
-                            updateSummary(table.data);
-                        }
-                    }
                     // Создаем динамическую вкладку для других таблиц
                     else {
                         createDynamicTab(table);
                     }
                 });
-
-                // Используем первую таблицу для редактора
-                if (tables[0] && tables[0].data && tables[0].columns) {
-                    initSpreadsheet(tables[0].data, tables[0].columns);
-                }
             }
 
             function updateMaterialsTable(data) {
@@ -1951,38 +1822,6 @@
                 tbody.innerHTML = html;
             }
 
-            function updateSummary(data) {
-                const container = document.getElementById("summaryContent");
-
-                if (!data || Object.keys(data).length === 0) {
-                    container.innerHTML = `
-                    <div style="color: #94a3b8; text-align: center; padding: 40px;">
-                        Нет сводных данных
-                    </div>
-                `;
-                    return;
-                }
-
-                let html =
-                    '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px; padding: 10px;">';
-
-                for (const [key, value] of Object.entries(data)) {
-                    const label = key
-                        .replace(/_/g, " ")
-                        .replace(/\b\w/g, (l) => l.toUpperCase());
-
-                    html += `
-                    <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 20px;">
-                        <div style="font-size: 12px; color: #94a3b8; margin-bottom: 5px;">${label}</div>
-                        <div style="font-size: 20px; font-weight: 600; color: #0d9488;">${value}</div>
-                    </div>
-                `;
-                }
-
-                html += "</div>";
-                container.innerHTML = html;
-            }
-
             function addRow(tableType) {
                 if (tableType === "materials") {
                     const tbody = document.getElementById("materialsTableBody");
@@ -2050,178 +1889,6 @@
             function refreshOperations() {
                 // Перезагрузить данные операций
                 loadDrawings();
-            }
-
-            function refreshSummary() {
-                // Перезагрузить сводку
-                loadDrawings();
-            }
-
-            // ========== РЕДАКТОР ТАБЛИЦ ==========
-            function initSpreadsheet(data, columns) {
-                const container = document.getElementById(
-                    "spreadsheetContainer",
-                );
-                container.innerHTML = "";
-
-                if (!data || data.length === 0) {
-                    container.innerHTML = `
-                    <div style="color: #94a3b8; text-align: center; padding: 40px;">
-                        Нет данных для отображения
-                    </div>
-                `;
-                    return;
-                }
-
-                try {
-                    // Сохраняем данные
-                    spreadsheetData = data;
-                    spreadsheetColumns = columns;
-
-                    // Создаем таблицу
-                    currentSpreadsheet = jspreadsheet(container, {
-                        data: data,
-                        columns: columns,
-                        minDimensions: [10, columns.length],
-                        tableOverflow: true,
-                        tableWidth: "100%",
-                        tableHeight: "400px",
-                        includeHeaders: true,
-                        csvHeaders: true,
-                        allowExport: true,
-                        onchange: function (instance, cell, col, row, value) {
-                            // Обновляем данные
-                            if (
-                                spreadsheetData[row] &&
-                                spreadsheetData[row][col] !== undefined
-                            ) {
-                                spreadsheetData[row][col] = value;
-                            }
-                        },
-                    });
-
-                    console.log("✅ Таблица создана");
-                } catch (error) {
-                    console.error("❌ Ошибка создания таблицы:", error);
-                    container.innerHTML = `
-                    <div style="color: #ef4444; text-align: center; padding: 40px;">
-                        Ошибка загрузки редактора таблиц
-                    </div>
-                `;
-                }
-            }
-
-            function executeSQL() {
-                if (!currentSpreadsheet || !spreadsheetData.length) {
-                    alert("Нет данных для выполнения запроса");
-                    return;
-                }
-
-                const command = document
-                    .getElementById("sqlCommand")
-                    .value.trim()
-                    .toUpperCase();
-                if (!command) {
-                    alert("Введите SQL запрос");
-                    return;
-                }
-
-                try {
-                    let resultData = [...spreadsheetData];
-
-                    // Простая реализация SQL WHERE
-                    if (command.includes("WHERE")) {
-                        const wherePart = command.split("WHERE")[1].trim();
-                        const operators = [">", "<", "=", ">=", "<=", "LIKE"];
-
-                        let operatorFound = "";
-                        for (const op of operators) {
-                            if (wherePart.includes(op)) {
-                                operatorFound = op;
-                                break;
-                            }
-                        }
-
-                        if (operatorFound) {
-                            const [field, value] = wherePart
-                                .split(operatorFound)
-                                .map((s) => s.trim());
-                            const columnIndex = spreadsheetColumns.findIndex(
-                                (col) =>
-                                    col.title.toUpperCase() ===
-                                    field.toUpperCase(),
-                            );
-
-                            if (columnIndex !== -1) {
-                                const compareValue =
-                                    parseFloat(value) ||
-                                    value.replace(/['"]/g, "");
-
-                                resultData = spreadsheetData.filter((row) => {
-                                    const cellValue =
-                                        parseFloat(row[columnIndex]) ||
-                                        row[columnIndex];
-
-                                    switch (operatorFound) {
-                                        case ">":
-                                            return cellValue > compareValue;
-                                        case "<":
-                                            return cellValue < compareValue;
-                                        case "=":
-                                            return cellValue == compareValue;
-                                        case ">=":
-                                            return cellValue >= compareValue;
-                                        case "<=":
-                                            return cellValue <= compareValue;
-                                        case "LIKE":
-                                            return String(cellValue)
-                                                .toUpperCase()
-                                                .includes(
-                                                    String(
-                                                        compareValue,
-                                                    ).toUpperCase(),
-                                                );
-                                        default:
-                                            return true;
-                                    }
-                                });
-                            }
-                        }
-                    }
-
-                    // Обновляем таблицу
-                    currentSpreadsheet.setData(resultData);
-                } catch (error) {
-                    console.error("❌ Ошибка SQL:", error);
-                    alert(
-                        "Ошибка в SQL запросе. Используйте формат: SELECT * WHERE поле > значение",
-                    );
-                }
-            }
-
-            function resetTable() {
-                if (spreadsheetData.length > 0) {
-                    currentSpreadsheet.setData(spreadsheetData);
-                    document.getElementById("sqlCommand").value = "";
-                }
-            }
-
-            function exportSpreadsheet() {
-                if (!currentSpreadsheet) return;
-
-                const csv = currentSpreadsheet
-                    .getData()
-                    .map((row) => row.join(","))
-                    .join("\n");
-                const blob = new Blob([csv], { type: "text/csv" });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = "cadread_export.csv";
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(url);
             }
 
             // ========== WEB SOCKET И ЧАТ ==========
@@ -2307,7 +1974,7 @@
                         case "tables":
                             if (data.tables && data.tables.length > 0) {
                                 displayTables(data.tables);
-                                switchTab("editor");
+                                switchTab("materials");
                             }
                             break;
 
@@ -2645,26 +2312,6 @@
                 const a = document.createElement("a");
                 a.href = url;
                 a.download = filename;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(url);
-            }
-
-            function exportSummary() {
-                const summaryDiv = document.getElementById("summaryContent");
-                const text = summaryDiv.textContent || summaryDiv.innerText;
-
-                if (!text || text.includes("Нет сводных данных")) {
-                    alert("Нет данных для экспорта");
-                    return;
-                }
-
-                const blob = new Blob([text], { type: "text/plain" });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = "summary.txt";
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
