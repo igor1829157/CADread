@@ -2,7 +2,7 @@
 /data/models
 
 # Модели
-/data/uploads
+/data/uploads/*
 
 # Тетради
 /nb
