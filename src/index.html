@@ -44,6 +44,7 @@
                 width: 100vw;
                 gap: 1px;
                 background: #334155;
+                transition: all 0.3s ease;
             }
 
             /* ЛЕВАЯ ПАНЕЛЬ - ЧЕРТЕЖИ */
@@ -54,12 +55,24 @@
                 flex-direction: column;
                 border-right: 1px solid #475569;
                 min-width: 320px;
+                transition: all 0.3s ease;
+                overflow: hidden;
+            }
+
+            .left-panel.collapsed {
+                width: 50px;
+                min-width: 50px;
             }
 
             .panel-header {
                 padding: 20px;
                 background: #0f172a;
                 border-bottom: 1px solid #334155;
+                position: relative;
+            }
+
+            .left-panel.collapsed .panel-header {
+                padding: 15px 10px;
             }
 
             .panel-header h2 {
@@ -70,6 +83,45 @@
                 display: flex;
                 align-items: center;
                 gap: 10px;
+            }
+
+            .left-panel.collapsed .panel-header h2 {
+                justify-content: center;
+                margin-bottom: 10px;
+            }
+
+            .left-panel.collapsed .panel-header h2 span:not(.collapse-btn) {
+                display: none;
+            }
+
+            .collapse-btn {
+                position: absolute;
+                top: 15px;
+                right: 15px;
+                background: rgba(255, 255, 255, 0.1);
+                border: 1px solid #475569;
+                color: #cbd5e1;
+                width: 30px;
+                height: 30px;
+                border-radius: 6px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                transition: all 0.2s;
+                font-size: 14px;
+                z-index: 10;
+            }
+
+            .collapse-btn:hover {
+                background: #475569;
+                color: white;
+                border-color: #64748b;
+            }
+
+            .left-panel.collapsed .collapse-btn {
+                right: 10px;
+                transform: rotate(180deg);
             }
 
             .btn {
@@ -88,6 +140,15 @@
                 cursor: pointer;
                 transition: all 0.3s ease;
                 margin-bottom: 10px;
+            }
+
+            .left-panel.collapsed .btn {
+                padding: 10px;
+                justify-content: center;
+            }
+
+            .left-panel.collapsed .btn span:not(:first-child) {
+                display: none;
             }
 
             .btn:hover {
@@ -129,6 +190,11 @@
                 flex: 1;
                 overflow-y: auto;
                 padding: 15px;
+                transition: all 0.3s ease;
+            }
+
+            .left-panel.collapsed .drawings-container {
+                display: none;
             }
 
             .drawings-list {
@@ -210,6 +276,10 @@
                 align-items: center;
             }
 
+            .left-panel.collapsed .selection-info {
+                display: none;
+            }
+
             /* ЦЕНТРАЛЬНАЯ ПАНЕЛЬ */
             .center-panel {
                 flex: 1;
@@ -218,6 +288,7 @@
                 background: #1e293b;
                 min-width: 0;
                 overflow: hidden;
+                transition: all 0.3s ease;
             }
 
             /* ПРОСМОТР ЧЕРТЕЖА */
@@ -443,12 +514,24 @@
                 flex-direction: column;
                 border-left: 1px solid #475569;
                 min-width: 350px;
+                transition: all 0.3s ease;
+                overflow: hidden;
+            }
+
+            .right-panel.collapsed {
+                width: 50px;
+                min-width: 50px;
             }
 
             .chat-header {
                 padding: 20px;
                 background: #0f172a;
                 border-bottom: 1px solid #334155;
+                position: relative;
+            }
+
+            .right-panel.collapsed .chat-header {
+                padding: 15px 10px;
             }
 
             .chat-header h2 {
@@ -461,11 +544,34 @@
                 margin-bottom: 10px;
             }
 
+            .right-panel.collapsed .chat-header h2 {
+                justify-content: center;
+                margin-bottom: 10px;
+            }
+
+            .right-panel.collapsed .chat-header h2 span:not(.collapse-btn) {
+                display: none;
+            }
+
+            .right-panel .collapse-btn {
+                left: 15px;
+                right: auto;
+            }
+
+            .right-panel.collapsed .collapse-btn {
+                left: 10px;
+                transform: rotate(180deg);
+            }
+
             .chat-controls {
                 display: flex;
                 align-items: center;
                 gap: 10px;
                 margin-top: 10px;
+            }
+
+            .right-panel.collapsed .chat-controls {
+                display: none;
             }
 
             .chat-controls label {
@@ -489,6 +595,10 @@
                 display: flex;
                 flex-direction: column;
                 gap: 16px;
+            }
+
+            .right-panel.collapsed .chat-messages {
+                display: none;
             }
 
             .message {
@@ -635,11 +745,22 @@
                 background: #0f172a;
             }
 
+            .right-panel.collapsed .chat-input-area {
+                display: none;
+            }
+
+            .chat-input-wrapper {
+                display: flex;
+                gap: 10px;
+                margin-bottom: 10px;
+                position: relative;
+            }
+
             .chat-input {
-                width: 100%;
+                flex: 1;
                 min-height: 60px;
                 max-height: 120px;
-                padding: 12px;
+                padding: 12px 50px 12px 12px;
                 background: #334155;
                 border: 1px solid #475569;
                 border-radius: 8px;
@@ -648,7 +769,6 @@
                 font-family: inherit;
                 resize: none;
                 transition: all 0.3s ease;
-                margin-bottom: 10px;
             }
 
             .chat-input:focus {
@@ -659,6 +779,35 @@
 
             .chat-input::placeholder {
                 color: #94a3b8;
+            }
+
+            .send-btn {
+                position: absolute;
+                right: 12px;
+                top: 12px;
+                background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+                color: white;
+                border: none;
+                border-radius: 6px;
+                width: 36px;
+                height: 36px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                transition: all 0.3s ease;
+                font-size: 16px;
+            }
+
+            .send-btn:hover {
+                background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+                transform: scale(1.05);
+            }
+
+            .send-btn:disabled {
+                background: #475569;
+                cursor: not-allowed;
+                transform: none;
             }
 
             /* СТАТУС БАР */
@@ -897,9 +1046,12 @@
     <body>
         <div class="app-container">
             <!-- ЛЕВАЯ ПАНЕЛЬ: ЧЕРТЕЖИ -->
-            <div class="left-panel">
+            <div class="left-panel" id="leftPanel">
                 <div class="panel-header">
                     <h2><span>📐</span> Чертежи</h2>
+                    <button class="collapse-btn" onclick="toggleLeftPanel()">
+                        ‹
+                    </button>
                     <button class="btn" onclick="uploadDrawing()">
                         <span>📤</span> Загрузить чертеж
                     </button>
@@ -911,19 +1063,6 @@
                         style="display: none"
                         onchange="handleFileSelect(event)"
                     />
-                    <button
-                        class="btn"
-                        onclick="analyzeSelectedDrawings()"
-                        style="
-                            background: linear-gradient(
-                                135deg,
-                                #8b5cf6 0%,
-                                #7c3aed 100%
-                            );
-                        "
-                    >
-                        <span>🤖</span> Анализировать выбранные
-                    </button>
                 </div>
 
                 <div class="drawings-container">
@@ -1142,8 +1281,11 @@
             </div>
 
             <!-- ПРАВАЯ ПАНЕЛЬ: ЧАТ -->
-            <div class="right-panel">
+            <div class="right-panel" id="rightPanel">
                 <div class="chat-header">
+                    <button class="collapse-btn" onclick="toggleRightPanel()">
+                        ›
+                    </button>
                     <h2><span>💬</span> Чат с ИИ</h2>
                     <div class="chat-controls">
                         <label>
@@ -1177,25 +1319,44 @@
                 </div>
 
                 <div class="chat-input-area">
-                    <textarea
-                        class="chat-input"
-                        id="chatInput"
-                        placeholder="Задайте вопрос о чертежах... Нажмите Enter для отправки, Shift+Enter для новой строки"
-                        rows="3"
-                    ></textarea>
-                    <div style="display: flex; gap: 10px">
+                    <!-- Кнопка Анализировать выбранные перенесена сюда -->
+                    <button
+                        class="btn"
+                        onclick="analyzeSelectedDrawings()"
+                        style="
+                            background: linear-gradient(
+                                135deg,
+                                #8b5cf6 0%,
+                                #7c3aed 100%
+                            );
+                            margin-bottom: 15px;
+                        "
+                    >
+                        <span>🤖</span> Анализировать выбранные
+                    </button>
+
+                    <div class="chat-input-wrapper">
+                        <textarea
+                            class="chat-input"
+                            id="chatInput"
+                            placeholder="Задайте вопрос о чертежах... Нажмите Enter для отправки, Shift+Enter для новой строки"
+                            rows="3"
+                        ></textarea>
                         <button
-                            class="btn"
+                            class="send-btn"
                             onclick="sendMessage()"
-                            style="flex: 1"
+                            id="sendBtn"
+                            title="Отправить"
                         >
-                            <span>📨</span> Отправить
+                            ↗
                         </button>
+                    </div>
+                    <div style="display: flex; gap: 10px">
                         <button
                             class="btn btn-secondary"
                             onclick="stopGeneration()"
                             id="stopBtn"
-                            style="display: none"
+                            style="display: none; flex: 1"
                         >
                             <span>⏹️</span> Стоп
                         </button>
@@ -1224,6 +1385,8 @@
             let currentDrawingIndex = 0;
             let dynamicTabs = new Map(); // Хранит динамические вкладки
             let currentZoom = 1.0;
+            let leftPanelCollapsed = false;
+            let rightPanelCollapsed = false;
 
             // ========== ИНИЦИАЛИЗАЦИЯ ==========
             async function init() {
@@ -1264,6 +1427,19 @@
                     // Пытаемся переподключиться через 5 секунд
                     setTimeout(init, 5000);
                 }
+            }
+
+            // ========== УПРАВЛЕНИЕ ПАНЕЛЯМИ ==========
+            function toggleLeftPanel() {
+                const leftPanel = document.getElementById("leftPanel");
+                leftPanelCollapsed = !leftPanelCollapsed;
+                leftPanel.classList.toggle("collapsed");
+            }
+
+            function toggleRightPanel() {
+                const rightPanel = document.getElementById("rightPanel");
+                rightPanelCollapsed = !rightPanelCollapsed;
+                rightPanel.classList.toggle("collapsed");
             }
 
             // ========== УПРАВЛЕНИЕ ЧЕРТЕЖАМИ ==========
@@ -1940,6 +2116,7 @@
                             );
                             document.getElementById("stopBtn").style.display =
                                 "block";
+                            document.getElementById("sendBtn").disabled = true;
                             break;
 
                         case "token":
@@ -1983,6 +2160,7 @@
                             updateStatus("Готов", "connected");
                             document.getElementById("stopBtn").style.display =
                                 "none";
+                            document.getElementById("sendBtn").disabled = false;
                             currentAiMessage = null;
 
                             // Форматируем markdown в последнем сообщении
@@ -1994,6 +2172,7 @@
                             updateStatus("Ошибка", "error");
                             document.getElementById("stopBtn").style.display =
                                 "none";
+                            document.getElementById("sendBtn").disabled = false;
 
                             if (currentAiMessage) {
                                 currentAiMessage.innerHTML = "";
@@ -2015,6 +2194,7 @@
                             updateStatus("Генерация остановлена", "info");
                             document.getElementById("stopBtn").style.display =
                                 "none";
+                            document.getElementById("sendBtn").disabled = false;
 
                             if (currentAiMessage) {
                                 currentAiMessage.innerHTML +=
