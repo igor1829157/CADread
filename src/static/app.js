@@ -1,0 +1,1029 @@
+let sessionId = null;
+let ws = null;
+let isGenerating = false;
+let currentAiMessage = null;
+let selectedDrawings = new Set();
+let allDrawings = [];
+let currentDrawingId = null;
+
+let imageState = {
+    scale: 1,
+    offset: { x: 0, y: 0 },
+    naturalSize: { width: 0, height: 0 },
+    isPanning: false,
+};
+
+let viewerHeightRatio = 0.6;
+let isResizing = false;
+let resizerType = null;
+
+function showToast(message, type = "info") {
+    const toast = document.createElement("div");
+    toast.className = `toast ${type}`;
+    toast.textContent = message;
+    document.getElementById("toastContainer").appendChild(toast);
+    setTimeout(() => toast.classList.add("show"), 10);
+    setTimeout(() => {
+        toast.classList.remove("show");
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+}
+
+function setupResizers() {
+    const leftResizer = document.getElementById("leftResizer");
+    const rightResizer = document.getElementById("rightResizer");
+    const horizontalResizer = document.getElementById("horizontalResizer");
+    const leftPanel = document.getElementById("leftPanel");
+    const rightPanel = document.getElementById("rightPanel");
+    const centerPanel = document.getElementById("centerPanel");
+
+    function startVerticalResize(resizer, e) {
+        isResizing = true;
+        resizerType = resizer === leftResizer ? "left" : "right";
+        const startX = e.clientX;
+        const startWidth =
+            resizer === leftResizer
+                ? leftPanel.offsetWidth
+                : rightPanel.offsetWidth;
+
+        document.body.style.cursor = "col-resize";
+        document.body.style.userSelect = "none";
+
+        function onMouseMove(e) {
+            if (
+                !isResizing ||
+                resizerType !== (resizer === leftResizer ? "left" : "right")
+            )
+                return;
+
+            if (resizer === leftResizer) {
+                const deltaX = e.clientX - startX;
+                const newWidth = Math.max(
+                    100,
+                    Math.min(500, startWidth + deltaX),
+                );
+                leftPanel.style.width = newWidth + "px";
+                if (newWidth <= 120) collapsePanel("left");
+            } else {
+                const deltaX = startX - e.clientX;
+                const newWidth = Math.max(
+                    100,
+                    Math.min(500, startWidth + deltaX),
+                );
+                rightPanel.style.width = newWidth + "px";
+                if (newWidth <= 120) collapsePanel("right");
+            }
+        }
+
+        function onMouseUp() {
+            isResizing = false;
+            resizerType = null;
+            document.body.style.cursor = "";
+            document.body.style.userSelect = "";
+            document.removeEventListener("mousemove", onMouseMove);
+            document.removeEventListener("mouseup", onMouseUp);
+        }
+
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
+    }
+
+    function startHorizontalResize(e) {
+        e.preventDefault();
+        isResizing = true;
+        resizerType = "horizontal";
+        const drawingViewer = document.getElementById("drawingViewer");
+        const tablesContainer = document.getElementById("tablesContainer");
+        const startY = e.clientY;
+        const startViewerHeight = drawingViewer.offsetHeight;
+        const startTablesHeight = tablesContainer.offsetHeight;
+
+        document.body.style.cursor = "row-resize";
+        document.body.style.userSelect = "none";
+
+        function onMouseMove(e) {
+            if (!isResizing || resizerType !== "horizontal") return;
+            const deltaY = e.clientY - startY;
+            const newViewerHeight = startViewerHeight + deltaY;
+            const newTablesHeight = startTablesHeight - deltaY;
+            const minHeight = 100;
+
+            if (newViewerHeight >= minHeight && newTablesHeight >= minHeight) {
+                drawingViewer.style.height = newViewerHeight + "px";
+                tablesContainer.style.height = newTablesHeight + "px";
+                viewerHeightRatio = newViewerHeight / centerPanel.offsetHeight;
+                resetImageTransform();
+            }
+        }
+
+        function onMouseUp() {
+            isResizing = false;
+            resizerType = null;
+            document.body.style.cursor = "";
+            document.body.style.userSelect = "";
+            document.removeEventListener("mousemove", onMouseMove);
+            document.removeEventListener("mouseup", onMouseUp);
+        }
+
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
+    }
+
+    leftResizer.addEventListener("mousedown", (e) =>
+        startVerticalResize(leftResizer, e),
+    );
+    rightResizer.addEventListener("mousedown", (e) =>
+        startVerticalResize(rightResizer, e),
+    );
+    horizontalResizer.addEventListener("mousedown", startHorizontalResize);
+
+    [leftResizer, rightResizer, horizontalResizer].forEach((resizer) => {
+        resizer.addEventListener("contextmenu", (e) => e.preventDefault());
+    });
+}
+
+function collapsePanel(side) {
+    if (side === "left") {
+        document.getElementById("leftPanel").style.display = "none";
+        document.getElementById("leftResizer").style.display = "none";
+        document
+            .getElementById("leftPanelCollapsed")
+            .classList.remove("hidden");
+    } else if (side === "right") {
+        document.getElementById("rightPanel").style.display = "none";
+        document.getElementById("rightResizer").style.display = "none";
+        document
+            .getElementById("rightPanelCollapsed")
+            .classList.remove("hidden");
+    }
+}
+
+function expandPanel(side) {
+    if (side === "left") {
+        document.getElementById("leftPanel").style.display = "flex";
+        document.getElementById("leftPanel").style.width = "160px";
+        document.getElementById("leftResizer").style.display = "block";
+        document.getElementById("leftPanelCollapsed").classList.add("hidden");
+    } else if (side === "right") {
+        document.getElementById("rightPanel").style.display = "flex";
+        document.getElementById("rightPanel").style.width = "175px";
+        document.getElementById("rightResizer").style.display = "block";
+        document.getElementById("rightPanelCollapsed").classList.add("hidden");
+    }
+}
+
+function updateCenterPanelLayout() {
+    const centerPanel = document.getElementById("centerPanel");
+    const drawingViewer = document.getElementById("drawingViewer");
+    const tablesContainer = document.getElementById("tablesContainer");
+
+    if (centerPanel && drawingViewer && tablesContainer) {
+        const centerHeight = centerPanel.offsetHeight;
+        const viewerHeight = Math.max(100, centerHeight * viewerHeightRatio);
+        const tablesHeight = Math.max(100, centerHeight - viewerHeight);
+
+        if (!isResizing || resizerType !== "horizontal") {
+            drawingViewer.style.height = viewerHeight + "px";
+            tablesContainer.style.height = tablesHeight + "px";
+        }
+        resetImageTransform();
+    }
+}
+
+function setupImagePanZoom() {
+    const viewer = document.getElementById("drawingViewer");
+    const wrapper = document.getElementById("image-wrapper");
+    const image = document.getElementById("drawingImage");
+
+    if (!viewer || !wrapper || !image) return;
+
+    let startPanX, startPanY;
+    let initialPanOffset = { x: 0, y: 0 };
+
+    viewer.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? -0.1 : 0.1;
+        zoomImage(delta, e.clientX, e.clientY);
+    });
+
+    viewer.addEventListener("mousedown", (e) => {
+        if (e.button === 0) {
+            imageState.isPanning = true;
+            startPanX = e.clientX;
+            startPanY = e.clientY;
+            initialPanOffset = { ...imageState.offset };
+            wrapper.classList.add("panning");
+            e.preventDefault();
+        }
+    });
+
+    document.addEventListener("mousemove", (e) => {
+        if (imageState.isPanning) {
+            imageState.offset.x = initialPanOffset.x + (e.clientX - startPanX);
+            imageState.offset.y = initialPanOffset.y + (e.clientY - startPanY);
+            updateImageTransform();
+        }
+    });
+
+    document.addEventListener("mouseup", () => {
+        imageState.isPanning = false;
+        wrapper.classList.remove("panning");
+    });
+}
+
+function zoomImage(delta, clientX, clientY) {
+    const previousScale = imageState.scale;
+    imageState.scale = Math.max(
+        0.1,
+        Math.min(5, imageState.scale * (1 + delta)),
+    );
+
+    const viewer = document.getElementById("drawingViewer");
+    const rect = viewer.getBoundingClientRect();
+    const containerX = clientX - rect.left;
+    const containerY = clientY - rect.top;
+
+    const imageX = (containerX - imageState.offset.x) / previousScale;
+    const imageY = (containerY - imageState.offset.y) / previousScale;
+
+    imageState.offset.x = containerX - imageX * imageState.scale;
+    imageState.offset.y = containerY - imageY * imageState.scale;
+
+    updateImageTransform();
+}
+
+function resetImageTransform() {
+    const viewer = document.getElementById("drawingViewer");
+    const image = document.getElementById("drawingImage");
+
+    if (image.naturalWidth > 0) {
+        const scaleX = viewer.clientWidth / image.naturalWidth;
+        const scaleY = viewer.clientHeight / image.naturalHeight;
+        imageState.scale = Math.min(scaleX, scaleY, 1);
+        imageState.offset.x =
+            (viewer.clientWidth - image.naturalWidth * imageState.scale) / 2;
+        imageState.offset.y =
+            (viewer.clientHeight - image.naturalHeight * imageState.scale) / 2;
+        updateImageTransform();
+    }
+}
+
+function updateImageTransform() {
+    const wrapper = document.getElementById("image-wrapper");
+    wrapper.style.transform = `translate(${imageState.offset.x}px, ${imageState.offset.y}px) scale(${imageState.scale})`;
+}
+
+async function init() {
+    try {
+        const response = await fetch("/api/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+        });
+        const data = await response.json();
+
+        if (data.success) {
+            sessionId = data.session_id;
+            window.AppState = {
+                sessionId: sessionId,
+                currentSessionId: sessionId,
+            };
+            connectWebSocket();
+            await loadDrawings();
+
+            setTimeout(() => {
+                setupResizers();
+                setupImagePanZoom();
+                updateCenterPanelLayout();
+                window.addEventListener("resize", updateCenterPanelLayout);
+            }, 100);
+        } else {
+            throw new Error("Ошибка создания сессии");
+        }
+    } catch (error) {
+        console.error("Ошибка инициализации:", error);
+        setTimeout(init, 5000);
+    }
+}
+
+async function loadDrawings() {
+    if (!window.AppState?.sessionId) {
+        await createSession();
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            `/api/drawings/${window.AppState.sessionId}`,
+        );
+        const data = await response.json();
+
+        if (data.success) {
+            renderDrawings(data.drawings);
+            allDrawings = data.drawings || [];
+
+            if (allDrawings.length > 0) {
+                switchDrawing(allDrawings[0].id);
+            } else {
+                document.getElementById("noDrawing").classList.remove("hidden");
+                document
+                    .getElementById("drawingContainer")
+                    .classList.add("hidden");
+            }
+
+            updateAnalyzeButtons();
+        }
+    } catch (error) {
+        console.error("Ошибка загрузки чертежей:", error);
+    }
+}
+
+async function createSession() {
+    try {
+        const response = await fetch("/api/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+        });
+        const data = await response.json();
+
+        if (data.success) {
+            window.AppState = {
+                sessionId: data.session_id,
+                currentSessionId: data.session_id,
+            };
+            return data.session_id;
+        }
+    } catch (error) {
+        console.error("Ошибка создания сессии:", error);
+    }
+    return null;
+}
+
+function renderDrawings(drawings) {
+    const container = document.getElementById("drawingsList");
+
+    if (!drawings || drawings.length === 0) {
+        container.innerHTML =
+            '<div class="empty-state">Загрузите первый чертеж</div>';
+        return;
+    }
+
+    container.innerHTML = drawings
+        .map(
+            (drawing, index) => `
+        <div class="drawing-item ${drawing.id === currentDrawingId ? "active" : ""}"
+             data-id="${drawing.id}"
+             onclick="switchDrawing('${drawing.id}')">
+            <div class="drawing-thumbnail">
+                ${
+                    drawing.base64
+                        ? `<img src="data:image/jpeg;base64,${drawing.base64}" alt="${drawing.filename}">`
+                        : '<div style="color:var(--text-s);font-size:12px;">Нет превью</div>'
+                }
+            </div>
+            <div class="drawing-name">${drawing.filename}</div>
+            <button class="action-btn" onclick="event.stopPropagation(); deleteDrawing('${drawing.id}')"
+                    style="position: absolute; top: 8px; right: 8px;">
+                <span class="icon icon-close" style="color: var(--del)"></span>
+            </button>
+        </div>
+    `,
+        )
+        .join("");
+}
+
+async function switchDrawing(drawingId) {
+    if (!window.AppState?.sessionId) return;
+
+    try {
+        currentDrawingId = drawingId;
+        const drawing = allDrawings.find((d) => d.id === drawingId);
+        if (!drawing) return;
+
+        displayDrawing(
+            drawing.base64 ? `data:image/jpeg;base64,${drawing.base64}` : null,
+            allDrawings.findIndex((d) => d.id === drawingId) + 1,
+            allDrawings.length,
+        );
+        renderDrawings(allDrawings);
+        selectedDrawings.add(drawingId);
+        updateAnalyzeButtons();
+    } catch (error) {
+        console.error("Ошибка переключения чертежа:", error);
+    }
+}
+
+async function deleteDrawing(drawingId) {
+    if (!window.AppState?.sessionId) {
+        showToast("Нет активной сессии", "error");
+        return;
+    }
+
+    const drawing = allDrawings.find((d) => d.id === drawingId);
+    if (!drawing) return;
+
+    if (!confirm(`Удалить чертеж "${drawing.filename}"?`)) return;
+
+    try {
+        const response = await fetch(
+            `/api/drawings/${drawingId}?session_id=${window.AppState.sessionId}`,
+            {
+                method: "DELETE",
+            },
+        );
+
+        const data = await response.json();
+
+        if (data.success) {
+            allDrawings = allDrawings.filter((d) => d.id !== drawingId);
+            renderDrawings(allDrawings);
+
+            if (currentDrawingId === drawingId) {
+                if (allDrawings.length > 0) {
+                    switchDrawing(allDrawings[0].id);
+                } else {
+                    document
+                        .getElementById("noDrawing")
+                        .classList.remove("hidden");
+                    document
+                        .getElementById("drawingContainer")
+                        .classList.add("hidden");
+                    currentDrawingId = null;
+                }
+            }
+
+            selectedDrawings.delete(drawingId);
+            updateAnalyzeButtons();
+            showToast("Чертеж удален", "success");
+        } else {
+            throw new Error(data.error || "Ошибка удаления");
+        }
+    } catch (error) {
+        console.error("Ошибка удаления чертежа:", error);
+        showToast(error.message || "Ошибка удаления чертежа", "error");
+    }
+}
+
+async function uploadDrawing() {
+    if (!window.AppState?.sessionId) {
+        const sessionId = await createSession();
+        if (!sessionId) {
+            showToast("Не удалось создать сессию", "error");
+            return;
+        }
+    }
+
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*,.png,.jpg,.jpeg";
+
+    input.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append("session_id", window.AppState.sessionId);
+        formData.append("file", file);
+
+        try {
+            const response = await fetch("/api/upload", {
+                method: "POST",
+                body: formData,
+            });
+
+            if (!response.ok) throw new Error("Ошибка загрузки");
+            const data = await response.json();
+
+            await loadDrawings();
+
+            if (data.drawing_id) {
+                switchDrawing(data.drawing_id);
+            }
+
+            showToast("Чертеж загружен", "success");
+        } catch (error) {
+            console.error("Ошибка загрузки:", error);
+            showToast("Ошибка загрузки", "error");
+        }
+    };
+
+    input.click();
+}
+
+function displayDrawing(url, index, total) {
+    const noDrawing = document.getElementById("noDrawing");
+    const container = document.getElementById("drawingContainer");
+    const image = document.getElementById("drawingImage");
+    const counter = document.getElementById("drawingCounter");
+
+    if (url) {
+        noDrawing.classList.add("hidden");
+        container.classList.remove("hidden");
+
+        image.onload = () => {
+            imageState.naturalSize = {
+                width: image.naturalWidth,
+                height: image.naturalHeight,
+            };
+            resetImageTransform();
+        };
+
+        image.onerror = () => {
+            image.style.display = "none";
+            container.innerHTML =
+                '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-s);">Не удалось загрузить изображение</div>';
+        };
+
+        image.src = url;
+        counter.textContent = `${index}/${total}`;
+    }
+}
+
+function updateAnalyzeButtons() {
+    const materialsBtn = document.getElementById("analyzeMaterialsBtn");
+    const operationsBtn = document.getElementById("analyzeOperationsBtn");
+
+    if (allDrawings.length === 0) {
+        materialsBtn.disabled = true;
+        operationsBtn.disabled = true;
+    } else {
+        materialsBtn.disabled = false;
+        operationsBtn.disabled = false;
+    }
+}
+
+async function analyzeMaterials() {
+    if (allDrawings.length === 0) {
+        showToast("Сначала загрузите чертежи", "warning");
+        return;
+    }
+
+    const drawingIds =
+        selectedDrawings.size > 0
+            ? Array.from(selectedDrawings)
+            : allDrawings.map((d) => d.id);
+
+    if (drawingIds.length === 0) {
+        showToast("Выберите чертежи для анализа", "warning");
+        return;
+    }
+
+    try {
+        const formData = new FormData();
+        formData.append("session_id", sessionId);
+        formData.append("drawing_ids", drawingIds.join(","));
+
+        const response = await fetch("/api/analyze/materials", {
+            method: "POST",
+            body: formData,
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            showToast("Анализ материалов завершен", "success");
+            if (data.tables) {
+                updateMaterialsTable(data.tables);
+            }
+            switchTab("materials");
+
+            addMessage(
+                "ai",
+                `Анализ материалов завершен!\n\n` +
+                    `Обработано чертежей: ${drawingIds.length}\n` +
+                    `Найдено материалов: ${data.tables && data.tables[0] ? data.tables[0].data.length : 0}\n` +
+                    `Результаты доступны во вкладке "Материалы".`,
+            );
+        } else {
+            throw new Error(data.error || "Ошибка анализа материалов");
+        }
+    } catch (error) {
+        console.error("Ошибка анализа материалов:", error);
+        showToast("Ошибка анализа материалов", "error");
+    }
+}
+
+async function analyzeOperations() {
+    if (allDrawings.length === 0) {
+        showToast("Сначала загрузите чертежи", "warning");
+        return;
+    }
+
+    const drawingIds =
+        selectedDrawings.size > 0
+            ? Array.from(selectedDrawings)
+            : allDrawings.map((d) => d.id);
+
+    if (drawingIds.length === 0) {
+        showToast("Выберите чертежи для анализа", "warning");
+        return;
+    }
+
+    try {
+        const formData = new FormData();
+        formData.append("session_id", sessionId);
+        formData.append("drawing_ids", drawingIds.join(","));
+
+        const response = await fetch("/api/analyze/operations", {
+            method: "POST",
+            body: formData,
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            showToast("Анализ операций завершен", "success");
+            if (data.tables) {
+                updateOperationsTable(data.tables);
+            }
+            switchTab("operations");
+
+            addMessage(
+                "ai",
+                `Анализ операций завершен!\n\n` +
+                    `Обработано чертежей: ${drawingIds.length}\n` +
+                    `Найдено операций: ${data.tables && data.tables[0] ? data.tables[0].data.length : 0}\n` +
+                    `Результаты доступны во вкладке "Операции".`,
+            );
+        } else {
+            throw new Error(data.error || "Ошибка анализа операций");
+        }
+    } catch (error) {
+        console.error("Ошибка анализа операций:", error);
+        showToast("Ошибка анализа операций", "error");
+    }
+}
+
+function updateMaterialsTable(tables) {
+    const tbody = document.getElementById("materialsTableBody");
+
+    if (!tables || tables.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" class="empty-table">
+                    Нет данных о материалах
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    const table = tables.find((t) => t.type === "materials") || tables[0];
+
+    if (!table || !table.data || table.data.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" class="empty-table">
+                    Нет данных о материалах
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    let html = "";
+    table.data.forEach((row, index) => {
+        html += `
+            <tr>
+                <td><input type="text" value="${row[0] || ""}"></td>
+                <td><input type="number" value="${row[1] || 0}" step="0.01"></td>
+                <td><input type="text" value="${row[2] || "шт"}"></td>
+                <td><input type="number" value="${row[3] || 0}" step="0.01"></td>
+                <td>
+                    <div class="table-actions">
+                        <button class="action-btn" onclick="removeTableRow('materials', ${index})">
+                            <span class="icon icon-close" style="color: var(--del)"></span>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    });
+
+    tbody.innerHTML = html;
+}
+
+function updateOperationsTable(tables) {
+    const tbody = document.getElementById("operationsTableBody");
+
+    if (!tables || tables.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="4" class="empty-table">
+                    Нет данных об операциях
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    const table = tables.find((t) => t.type === "operations") || tables[0];
+
+    if (!table || !table.data || table.data.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="4" class="empty-table">
+                    Нет данных об операциях
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    let html = "";
+    table.data.forEach((row, index) => {
+        html += `
+            <tr>
+                <td><input type="text" value="${row[0] || ""}"></td>
+                <td><input type="number" value="${row[1] || 0}" step="0.1"></td>
+                <td><input type="number" value="${row[2] || 0}" step="0.01"></td>
+                <td>
+                    <div class="table-actions">
+                        <button class="action-btn" onclick="removeTableRow('operations', ${index})">
+                            <span class="icon icon-close" style="color: var(--del)"></span>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    });
+
+    tbody.innerHTML = html;
+}
+
+function addRow(tableType) {
+    if (tableType === "materials") {
+        const tbody = document.getElementById("materialsTableBody");
+        const newRow = `
+            <tr>
+                <td><input type="text" value="Новый материал"></td>
+                <td><input type="number" value="1" step="0.01"></td>
+                <td><input type="text" value="шт"></td>
+                <td><input type="number" value="0" step="0.01"></td>
+                <td>
+                    <div class="table-actions">
+                        <button class="action-btn" onclick="removeTableRow('materials', ${tbody.children.length})">
+                            <span class="icon icon-close" style="color: var(--del)"></span>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `;
+        tbody.innerHTML += newRow;
+    } else if (tableType === "operations") {
+        const tbody = document.getElementById("operationsTableBody");
+        const newRow = `
+            <tr>
+                <td><input type="text" value="Новая операция"></td>
+                <td><input type="number" value="1" step="0.1"></td>
+                <td><input type="number" value="0" step="0.01"></td>
+                <td>
+                    <div class="table-actions">
+                        <button class="action-btn" onclick="removeTableRow('operations', ${tbody.children.length})">
+                            <span class="icon icon-close" style="color: var(--del)"></span>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `;
+        tbody.innerHTML += newRow;
+    }
+}
+
+function removeTableRow(tableType, index) {
+    if (confirm("Удалить эту строку?")) {
+        if (tableType === "materials") {
+            const tbody = document.getElementById("materialsTableBody");
+            if (tbody.children.length > 1) {
+                tbody.deleteRow(index);
+            } else {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="empty-table">
+                            Нет данных о материалах
+                        </td>
+                    </tr>
+                `;
+            }
+        } else if (tableType === "operations") {
+            const tbody = document.getElementById("operationsTableBody");
+            if (tbody.children.length > 1) {
+                tbody.deleteRow(index);
+            } else {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="4" class="empty-table">
+                            Нет данных об операциях
+                        </td>
+                    </tr>
+                `;
+            }
+        }
+    }
+}
+
+function exportTable(tableType) {
+    let data = [];
+    let filename = "";
+    let headers = [];
+
+    if (tableType === "materials") {
+        headers = ["Материал", "Количество", "Ед. изм.", "Стоимость"];
+        const rows = document.querySelectorAll("#materialsTableBody tr");
+        rows.forEach((row) => {
+            const cells = row.querySelectorAll("input");
+            if (cells.length >= 4) {
+                data.push([
+                    cells[0].value,
+                    cells[1].value,
+                    cells[2].value,
+                    cells[3].value,
+                ]);
+            }
+        });
+        filename = "materials.csv";
+    } else if (tableType === "operations") {
+        headers = ["Операция", "Время (ч)", "Стоимость"];
+        const rows = document.querySelectorAll("#operationsTableBody tr");
+        rows.forEach((row) => {
+            const cells = row.querySelectorAll("input");
+            if (cells.length >= 3) {
+                data.push([cells[0].value, cells[1].value, cells[2].value]);
+            }
+        });
+        filename = "operations.csv";
+    }
+
+    if (data.length === 0) return;
+
+    const csv = [headers.join(","), ...data.map((row) => row.join(","))].join(
+        "\n",
+    );
+    const blob = new Blob(["\ufeff" + csv], {
+        type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+function connectWebSocket() {
+    if (!sessionId) return;
+
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsUrl = `${protocol}//${window.location.host}/ws/${sessionId}`;
+
+    ws = new WebSocket(wsUrl);
+
+    ws.onopen = () => {
+        console.log("WebSocket подключен");
+    };
+
+    ws.onmessage = handleWebSocketMessage;
+
+    ws.onerror = (error) => {
+        console.error("WebSocket ошибка:", error);
+        showToast("Ошибка соединения", "error");
+    };
+
+    ws.onclose = () => {
+        console.log("WebSocket закрыт");
+        setTimeout(connectWebSocket, 3000);
+    };
+}
+
+function handleWebSocketMessage(event) {
+    try {
+        const data = JSON.parse(event.data);
+
+        switch (data.type) {
+            case "start_generation":
+                isGenerating = true;
+                document.getElementById("sendBtn").disabled = true;
+                break;
+
+            case "token":
+                if (currentAiMessage) {
+                    currentAiMessage
+                        .querySelector(".typing-indicator")
+                        ?.remove();
+                    const token = data.token;
+                    const isThinking = data.in_thinking;
+                    const span = document.createElement("span");
+                    span.className = isThinking ? "token-thinking" : "";
+                    span.textContent = token;
+                    currentAiMessage.appendChild(span);
+                    scrollChatToBottom();
+                }
+                break;
+
+            case "end_generation":
+                isGenerating = false;
+                document.getElementById("sendBtn").disabled = false;
+                currentAiMessage = null;
+                break;
+
+            case "error":
+                isGenerating = false;
+                document.getElementById("sendBtn").disabled = false;
+
+                if (currentAiMessage) {
+                    currentAiMessage.innerHTML = "";
+                    const errorDiv = document.createElement("div");
+                    errorDiv.style.color = "var(--del)";
+                    errorDiv.textContent = `Ошибка: ${data.content || data.text}`;
+                    currentAiMessage.appendChild(errorDiv);
+                }
+
+                currentAiMessage = null;
+                showToast("Ошибка AI", "error");
+                break;
+        }
+    } catch (error) {
+        console.error("Ошибка обработки сообщения:", error);
+    }
+}
+
+function sendMessage() {
+    const input = document.getElementById("chatInput");
+    const message = input.value.trim();
+
+    if (!message || !ws || ws.readyState !== WebSocket.OPEN || isGenerating) {
+        return;
+    }
+
+    addMessage("user", message);
+    const drawingIds =
+        selectedDrawings.size > 0 ? Array.from(selectedDrawings) : [];
+
+    currentAiMessage = addMessage("ai", "");
+    currentAiMessage.innerHTML =
+        '<div class="typing-indicator"><span></span><span></span><span></span></div>';
+
+    ws.send(
+        JSON.stringify({
+            type: "chat",
+            text: message,
+            drawing_ids: drawingIds,
+            enable_thinking: true,
+        }),
+    );
+
+    input.value = "";
+}
+
+function addMessage(type, text) {
+    const container = document.getElementById("chatMessages");
+    const messageDiv = document.createElement("div");
+
+    messageDiv.className = `message message-${type}`;
+    messageDiv.textContent = text;
+
+    container.appendChild(messageDiv);
+    scrollChatToBottom();
+
+    return messageDiv;
+}
+
+function scrollChatToBottom() {
+    const container = document.getElementById("chatMessages");
+    container.scrollTop = container.scrollHeight;
+}
+
+function switchTab(tabName) {
+    document
+        .querySelectorAll(".tab-pane")
+        .forEach((pane) => pane.classList.add("hidden"));
+    document
+        .querySelectorAll(".tab")
+        .forEach((tab) => tab.classList.remove("active"));
+
+    const tabPane = document.getElementById(`${tabName}Tab`);
+    if (tabPane) tabPane.classList.remove("hidden");
+
+    const tabButton = document.querySelector(`.tab[data-tab-id="${tabName}"]`);
+    if (tabButton) tabButton.classList.add("active");
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+    window.AppState = window.AppState || {};
+    await init();
+
+    document
+        .getElementById("chatInput")
+        .addEventListener("keypress", function (e) {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+    document.getElementById("chatInput").addEventListener("input", function () {
+        this.style.height = "auto";
+        this.style.height = Math.min(this.scrollHeight, 100) + "px";
+    });
+});

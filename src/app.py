@@ -6,8 +6,7 @@ import re
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
-from pathlib import Path
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from typing import Any, AsyncGenerator, Dict, List
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
@@ -15,53 +14,40 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-# ========== КОНФИГУРАЦИЯ ==========
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
 )
 logger = logging.getLogger(__name__)
 
 LLAMA_URL = "http://141.105.66.28:8811"
-UPLOAD_DIR = Path(__file__).parent.parent / "data" / "uploads"
-UPLOAD_DIR.mkdir(exist_ok=True)
-PROMPTS_DIR = Path(__file__).parent.parent / "data" / "prompts"
-PROMPTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# ========== СОХРАНЕНИЕ СЕССИЙ В ПАМЯТИ ==========
 sessions: Dict[str, Dict] = {}
 
 
-# ========== LIFECYCLE МЕНЕДЖЕР ==========
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Управление жизненным циклом приложения"""
-    logger.info("🚀 Starting CADread server...")
-    logger.info(f"📁 Upload directory: {UPLOAD_DIR.absolute()}")
-    logger.info(f"🤖 AI endpoint: {LLAMA_URL}")
-    logger.info(f"📝 Prompts directory: {PROMPTS_DIR.absolute()}")
+    logger.info("Запуск сервера CADread...")
 
-    # Проверяем доступность llama.cpp сервера
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             response = await client.get(f"{LLAMA_URL}/health")
             if response.status_code == 200:
-                logger.info("✅ llama.cpp server is available")
+                logger.info("llama.cpp сервер доступен")
             else:
-                logger.warning(f"⚠️ llama.cpp server returned status: {response.status_code}")
+                logger.warning(f"llama.cpp сервер вернул статус: {response.status_code}")
     except Exception as e:
-        logger.error(f"❌ Cannot connect to llama.cpp server: {e}")
+        logger.error(f"Не удалось подключиться к llama.cpp серверу: {e}")
 
     yield
 
-    # Cleanup on shutdown
-    logger.info("🛑 Shutting down CADread server...")
+    logger.info("Остановка сервера CADread...")
     sessions.clear()
 
 
 app = FastAPI(
     title="CADread",
-    version="2.0.0",
-    description="AI анализ инженерных чертежей с потоковой генерацией",
+    version="1.0.0",
+    description="AI анализ инженерных чертежей",
     lifespan=lifespan,
 )
 
@@ -70,106 +56,68 @@ app.add_middleware(
 )
 
 
-# ========== СЕССИИ ==========
 def create_session() -> str:
-    """Создание новой сессии"""
     session_id = str(uuid.uuid4())[:8]
     sessions[session_id] = {
         "id": session_id,
         "created_at": datetime.now().isoformat(),
         "drawings": [],
-        "current_drawing_index": 0,
         "chat_history": [],
         "analysis_results": {},
         "tables": [],
-        "active_generation": None,
     }
     logger.info(f"Создана сессия: {session_id}")
     return session_id
 
 
 def get_session(session_id: str) -> Dict:
-    """Получение сессии по ID"""
     if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Сессия не найдена")
     return sessions[session_id]
 
 
-def cleanup_session(session_id: str):
-    """Очистка сессии"""
-    if session_id in sessions:
-        session = sessions[session_id]
-        # Останавливаем активную генерацию
-        if session.get("active_generation"):
-            try:
-                session["active_generation"].cancel()
-            except:
-                pass
-        # Удаляем сессию
-        del sessions[session_id]
-        logger.info(f"Сессия очищена: {session_id}")
-
-
-# ========== ПРОМПТЫ ==========
 def load_prompt(name: str) -> str:
-    """Загрузка промпта из файла или возврат дефолтного"""
-    path = PROMPTS_DIR / f"{name}.txt"
+    prompts = {
+        "materials_analysis": """Ты инженер-сметчик. Проанализируй предоставленные чертежи и определи список материалов.
 
-    if path.exists():
-        try:
-            return path.read_text(encoding="utf-8").strip()
-        except Exception as e:
-            logger.error(f"Ошибка загрузки промпта {name}: {e}")
-
-    # Дефолтные промпты
-    default_prompts = {
-        "cost_analysis": """Ты инженер-сметчик. Проанализируй предоставленные чертежи и верни структурированные данные.
-
-ВАЖНО: Всегда используй следующий формат для ответа:
+ВСЕГДА используй следующий формат:
 
 <think>
 Твои рассуждения и анализ чертежей здесь...
-Опиши что видишь на чертежах, какие материалы используются, какие операции нужны.
 </think>
 
-{
-  "materials": [
-    {"name": "Сталь 45", "quantity": 2.5, "unit": "кг", "cost": 1500},
-    {"name": "Алюминий АД31", "quantity": 1.2, "unit": "лист", "cost": 3200}
-  ],
-  "operations": [
-    {"name": "Токарная обработка", "time": 2.5, "cost": 2500},
-    {"name": "Фрезерная обработка", "time": 1.5, "cost": 1800}
-  ],
-  "summary": {
-    "total_materials": 4700,
-    "total_operations": 4300,
-    "total": 9000,
-    "estimated_time": "04:00"
-  }
-}
-
-ИЛИ табличный формат:
-
-<think>
-Анализ чертежа показывает следующие материалы...
-</think>
+ВЕРНИ ТОЛЬКО ТАБЛИЦУ МАТЕРИАЛОВ:
 
 | Материал | Количество | Ед. изм. | Стоимость |
 |----------|------------|----------|-----------|
 | Сталь 45 | 2.5 | кг | 1500 |
-| Алюминий | 1.0 | лист | 3200 |
+| Алюминий АД31 | 1.2 | лист | 3200 |
+
+ВАЖНО:
+1. Используй только табличный формат
+2. Единицы измерения: кг, лист, м, шт
+3. Стоимость в рублях
+4. Будь максимально точным на основе чертежей""",
+        "operations_analysis": """Ты инженер-технолог. Проанализируй предоставленные чертежи и определи список технологических операций.
+
+ВСЕГДА используй следующий формат:
+
+<think>
+Твои рассуждения и анализ чертежей здесь...
+</think>
+
+ВЕРНИ ТОЛЬКО ТАБЛИЦУ ОПЕРАЦИЙ:
 
 | Операция | Время (ч) | Стоимость |
 |----------|-----------|-----------|
-| Токарная | 2.5 | 2500 |
-| Фрезерная | 1.5 | 1800 |
+| Токарная обработка | 2.5 | 2500 |
+| Фрезерная обработка | 1.5 | 1800 |
 
-Сводка:
-- Общая стоимость материалов: 4700 руб
-- Общая стоимость операций: 4300 руб
-- Итого: 9000 руб
-- Примерное время: 4 часа""",
+ВАЖНО:
+1. Используй только табличный формат
+2. Время в часах с точностью до 0.5
+3. Стоимость в рублях
+4. Учитывай сложность деталей на чертежах""",
         "chat": """Ты инженер-технолог с опытом анализа чертежей. Отвечай на вопросы профессионально и точно.
 
 Всегда используй формат с рассуждениями:
@@ -181,20 +129,12 @@ def load_prompt(name: str) -> str:
 
 Твой окончательный ответ здесь.
 
-Если в ответе есть табличные данные, используй markdown формат:
-
-| Параметр | Значение | Ед. изм. |
-|----------|----------|----------|
-| Длина | 120 | мм |
-| Ширина | 80 | мм |
-
 Будь краток, но информативен.""",
     }
 
-    return default_prompts.get(name, "Отвечай как инженер-технолог.")
+    return prompts.get(name, "Отвечай как инженер-технолог.")
 
 
-# ========== LLAMA.CPP КЛИЕНТ С ПОТОКОВОЙ ГЕНЕРАЦИЕЙ ==========
 class LlamaClient:
     def __init__(self, base_url: str = LLAMA_URL):
         self.base_url = base_url.rstrip("/")
@@ -203,9 +143,6 @@ class LlamaClient:
     async def generate_stream(
         self, prompt: str, images_base64: List[str] = None, session_id: str = None
     ) -> AsyncGenerator[Dict[str, Any], None]:
-        """Потоковая генерация ответа с поддержкой Qwen3-VL-Thinking"""
-
-        # Формируем сообщения для модели
         messages = []
         content = [{"type": "text", "text": prompt}]
 
@@ -216,18 +153,17 @@ class LlamaClient:
 
         messages.append({"role": "user", "content": content})
 
-        # Параметры для thinking-модели
         payload = {
-            "model": "qwen3-vl",  # Или "qwen3-vl-thinking" если доступно
+            "model": "qwen3-vl",
             "messages": messages,
-            "stream": True,  # ВКЛЮЧАЕМ ПОТОКОВУЮ ПЕРЕДАЧУ
+            "stream": True,
             "max_tokens": 4096,
             "temperature": 0.7,
             "top_p": 0.9,
             "stream_options": {"include_usage": True},
         }
 
-        logger.info(f"Starting streaming generation for session {session_id}")
+        logger.info(f"Начало потоковой генерации для сессии {session_id}")
 
         try:
             async with self.client.stream(
@@ -246,7 +182,7 @@ class LlamaClient:
                         continue
 
                     if line.startswith("data: "):
-                        data = line[6:]  # Убираем "data: "
+                        data = line[6:]
 
                         if data == "[DONE]":
                             break
@@ -270,7 +206,6 @@ class LlamaClient:
                             logger.warning(f"JSON decode error: {e}, line: {line}")
                             continue
 
-                # После завершения потоковой передачи парсим полный ответ
                 parsed_data = parse_ai_response(full_response)
                 yield {"type": "complete", "full_response": full_response, "parsed_data": parsed_data}
 
@@ -279,7 +214,6 @@ class LlamaClient:
             yield {"type": "error", "content": str(e)}
 
     async def generate(self, prompt: str, images_base64: List[str] = None) -> Dict[str, Any]:
-        """Синхронная генерация (для обратной совместимости)"""
         result = {"success": False, "response": "", "parsed_data": {}}
 
         try:
@@ -304,72 +238,24 @@ class LlamaClient:
 llama_client = LlamaClient()
 
 
-# ========== УЛУЧШЕННЫЙ ПАРСИНГ ОТВЕТОВ AI ==========
 def parse_ai_response(text: str) -> Dict[str, Any]:
-    """Парсинг ответа AI с извлечением таблиц, JSON и рассуждений"""
-
     result = {
         "reasoning": "",
         "final_answer": "",
         "materials": [],
         "operations": [],
-        "summary": {},
         "tables": [],
-        "raw_tables": [],
     }
 
-    # 1. Извлечение рассуждений из тегов <think>
     think_pattern = r"<think>(.*?)</think>"
     think_match = re.search(think_pattern, text, re.DOTALL | re.IGNORECASE)
 
     if think_match:
         result["reasoning"] = think_match.group(1).strip()
-        # Удаляем thinking-блок из текста для дальнейшего парсинга
         text = re.sub(think_pattern, "", text, flags=re.DOTALL | re.IGNORECASE)
 
     result["final_answer"] = text.strip()
 
-    # 2. Поиск JSON структур
-    json_patterns = [
-        r"```json\n(.*?)\n```",  # JSON в code block
-        r"```\n(.*?)\n```",  # Любой code block
-        r"\{.*?\}(?=\s*\{|\s*$)",  # Изолированные JSON объекты
-    ]
-
-    json_data = None
-    for pattern in json_patterns:
-        json_matches = re.findall(pattern, text, re.DOTALL)
-        for match in json_matches:
-            try:
-                data = json.loads(match)
-                if isinstance(data, dict):
-                    json_data = data
-                    break
-            except json.JSONDecodeError:
-                # Пытаемся найти JSON внутри текста
-                inner_json = re.search(r"\{[\s\S]*\}", match)
-                if inner_json:
-                    try:
-                        data = json.loads(inner_json.group())
-                        if isinstance(data, dict):
-                            json_data = data
-                            break
-                    except:
-                        continue
-
-    if json_data:
-        # Извлекаем данные из JSON
-        if "materials" in json_data and isinstance(json_data["materials"], list):
-            result["materials"] = json_data["materials"]
-
-        if "operations" in json_data and isinstance(json_data["operations"], list):
-            result["operations"] = json_data["operations"]
-
-        if "summary" in json_data and isinstance(json_data["summary"], dict):
-            result["summary"] = json_data["summary"]
-
-    # 3. Поиск таблиц в Markdown формате
-    # Ищем паттерн: заголовок | заголовок | ... \n разделитель | разделитель | ... \n данные
     table_pattern = r"(?:\|.*\|\n)(?:\|[-:\s|]+\|\n)(?:(?:\|.*\|\n?)+)"
     table_matches = re.findall(table_pattern, text)
 
@@ -377,10 +263,7 @@ def parse_ai_response(text: str) -> Dict[str, Any]:
         lines = [line.strip() for line in table_text.strip().split("\n") if line.strip()]
 
         if len(lines) >= 2:
-            # Извлекаем заголовки (первая строка)
             headers = [cell.strip() for cell in lines[0].split("|") if cell.strip()]
-
-            # Извлекаем данные (пропускаем вторую строку с разделителями)
             table_data = []
             for line in lines[2:]:
                 cells = [cell.strip() for cell in line.split("|") if cell.strip()]
@@ -388,92 +271,30 @@ def parse_ai_response(text: str) -> Dict[str, Any]:
                     table_data.append(cells)
 
             if table_data:
-                table_id = f"table_{i}"
-                table_title = f"Таблица {i + 1}"
-
-                # Пытаемся определить тип таблицы по заголовкам
                 table_type = "generic"
                 headers_lower = [h.lower() for h in headers]
 
                 if any(word in headers_lower for word in ["материал", "material", "наименование"]):
                     table_type = "materials"
-                    table_title = "Материалы"
                 elif any(word in headers_lower for word in ["операция", "operation", "процесс"]):
                     table_type = "operations"
-                    table_title = "Операции"
-                elif any(word in headers_lower for word in ["итог", "итого", "сумма", "summary"]):
-                    table_type = "summary"
-                    table_title = "Сводка"
 
                 table_obj = {
-                    "id": table_id,
+                    "id": f"table_{i}",
                     "type": table_type,
-                    "title": table_title,
+                    "title": "Материалы" if table_type == "materials" else "Операции",
                     "headers": headers,
                     "data": table_data,
                     "columns": [
                         {"title": header, "width": max(100, len(header) * 10), "type": "text"} for header in headers
                     ],
-                    "raw_text": table_text,
                 }
 
                 result["tables"].append(table_obj)
-                result["raw_tables"].append(table_text)
-
-    # 4. Поиск CSV-подобных таблиц
-    csv_pattern = r"(?:^|\n)([^,\n]+(?:,[^,\n]+){2,})(?:\n([^,\n]+(?:,[^,\n]+){2,}))+"
-    csv_matches = re.findall(csv_pattern, text)
-
-    for csv_match in csv_matches:
-        if isinstance(csv_match, tuple):
-            csv_lines = [line.strip() for line in csv_match if line.strip()]
-        else:
-            csv_lines = [csv_match.strip()]
-
-        if len(csv_lines) >= 2:
-            headers = [h.strip() for h in csv_lines[0].split(",")]
-            table_data = []
-
-            for line in csv_lines[1:]:
-                cells = [cell.strip() for cell in line.split(",")]
-                if len(cells) == len(headers):
-                    table_data.append(cells)
-
-            if table_data:
-                table_id = f"csv_table_{len(result['tables'])}"
-
-                result["tables"].append(
-                    {
-                        "id": table_id,
-                        "type": "csv",
-                        "title": "CSV Данные",
-                        "headers": headers,
-                        "data": table_data,
-                        "columns": [
-                            {"title": header, "width": max(100, len(header) * 10), "type": "text"} for header in headers
-                        ],
-                    }
-                )
-
-    # 5. Если не нашли JSON, но нашли материалы/операции в тексте
-    if not result["materials"] and "materials" not in result.get("summary", {}):
-        # Пытаемся извлечь из таблиц
-        for table in result["tables"]:
-            if table["type"] == "materials" and not result["materials"]:
-                result["materials"] = [
-                    {
-                        "name": row[0] if len(row) > 0 else "",
-                        "quantity": float(row[1]) if len(row) > 1 and row[1].replace(".", "", 1).isdigit() else 0,
-                        "unit": row[2] if len(row) > 2 else "шт",
-                        "cost": float(row[3]) if len(row) > 3 and row[3].replace(".", "", 1).isdigit() else 0,
-                    }
-                    for row in table["data"]
-                ]
 
     return result
 
 
-# ========== API ENDPOINTS ==========
 @app.get("/", response_class=HTMLResponse)
 async def get_root():
     return FileResponse("index.html")
@@ -481,7 +302,6 @@ async def get_root():
 
 @app.get("/health")
 async def health_check():
-    """Проверка здоровья сервера"""
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             response = await client.get(f"{LLAMA_URL}/health")
@@ -492,7 +312,6 @@ async def health_check():
     return {
         "status": "ok",
         "service": "CADread API",
-        "version": "2.0.0",
         "llama_server": "online" if llama_ok else "offline",
         "sessions_count": len(sessions),
         "timestamp": datetime.now().isoformat(),
@@ -501,14 +320,12 @@ async def health_check():
 
 @app.post("/api/start")
 async def start_session():
-    """Создание новой сессии"""
     session_id = create_session()
     return {"success": True, "session_id": session_id}
 
 
 @app.post("/api/upload")
 async def upload_drawing(session_id: str = Form(...), file: UploadFile = File(...)):
-    """Загрузка чертежа"""
     session = get_session(session_id)
 
     try:
@@ -516,24 +333,15 @@ async def upload_drawing(session_id: str = Form(...), file: UploadFile = File(..
         if len(content) == 0:
             raise HTTPException(status_code=400, detail="Файл пустой")
 
-        # Проверяем что это изображение
         if file.content_type and not file.content_type.startswith("image/"):
             raise HTTPException(status_code=400, detail="Файл должен быть изображением")
 
-        # Сохраняем файл
-        filename = f"{uuid.uuid4()}_{file.filename}"
-        filepath = UPLOAD_DIR / filename
-        filepath.write_bytes(content)
-
-        # Конвертируем в base64
         image_base64 = base64.b64encode(content).decode("utf-8")
 
         drawing = {
             "id": str(uuid.uuid4())[:8],
             "filename": file.filename,
-            "path": str(filepath),
             "base64": image_base64,
-            "url": f"/uploads/{filename}",
             "size": len(content),
             "uploaded_at": datetime.now().isoformat(),
             "content_type": file.content_type or "image/jpeg",
@@ -545,10 +353,10 @@ async def upload_drawing(session_id: str = Form(...), file: UploadFile = File(..
 
         return {
             "success": True,
+            "drawing_id": drawing["id"],
             "drawing": {
                 "id": drawing["id"],
                 "filename": drawing["filename"],
-                "url": drawing["url"],
                 "size": drawing["size"],
                 "uploaded_at": drawing["uploaded_at"],
             },
@@ -562,17 +370,13 @@ async def upload_drawing(session_id: str = Form(...), file: UploadFile = File(..
         raise HTTPException(status_code=500, detail=f"Ошибка загрузки: {str(e)}")
 
 
-@app.post("/api/analyze")
-async def analyze_drawings(
-    session_id: str = Form(...), drawing_ids: str = Form(""), prompt_type: str = Form("cost_analysis")
-):
-    """Анализ чертежей с извлечением таблиц"""
+@app.post("/api/analyze/materials")
+async def analyze_materials(session_id: str = Form(...), drawing_ids: str = Form("")):
     session = get_session(session_id)
 
     if not session["drawings"]:
         raise HTTPException(status_code=400, detail="Нет загруженных чертежей")
 
-    # Определяем какие чертежи анализировать
     selected_ids = drawing_ids.split(",") if drawing_ids else []
     images_to_analyze = []
 
@@ -581,23 +385,17 @@ async def analyze_drawings(
             if drawing["id"] in selected_ids:
                 images_to_analyze.append(drawing["base64"])
     else:
-        images_to_analyze = [d["base64"] for d in session["drawings"][:5]]  # Ограничиваем 5 чертежами
+        images_to_analyze = [d["base64"] for d in session["drawings"][:5]]
 
     if not images_to_analyze:
         raise HTTPException(status_code=400, detail="Нет чертежей для анализа")
 
-    # Загружаем промпт
-    prompt = load_prompt(prompt_type)
+    prompt = load_prompt("materials_analysis")
+    prompt += f"\n\nПроанализируй {len(images_to_analyze)} инженерных чертежей для определения материалов."
+    prompt += "\n\nВАЖНО: Верни только таблицу материалов в Markdown формате."
 
-    # Добавляем контекст о чертежах
-    prompt += f"\n\nПроанализируй {len(images_to_analyze)} инженерных чертежей."
-    prompt += (
-        "\n\nВАЖНО: Всегда используй формат с <think> для рассуждений и структурированный вывод (JSON или таблицы)."
-    )
+    logger.info(f"Анализируем материалы из {len(images_to_analyze)} чертежей...")
 
-    logger.info(f"Анализируем {len(images_to_analyze)} чертежей...")
-
-    # Отправляем запрос к AI
     result = await llama_client.generate(prompt, images_to_analyze)
 
     if not result.get("success", False):
@@ -605,16 +403,11 @@ async def analyze_drawings(
         logger.error(f"Ошибка AI: {error_msg}")
         raise HTTPException(status_code=500, detail=f"Ошибка AI: {error_msg}")
 
-    # Используем распарсенные данные
     parsed_data = result.get("parsed_data", {})
+    session["analysis_results"]["materials"] = parsed_data
 
-    # Сохраняем результаты в сессии
-    session["analysis_results"] = parsed_data
-
-    # Формируем таблицы для отображения
     tables = []
 
-    # Материалы из JSON
     if parsed_data.get("materials"):
         materials_data = []
         for item in parsed_data["materials"]:
@@ -637,7 +430,80 @@ async def analyze_drawings(
             }
         )
 
-    # Операции из JSON
+    for table in parsed_data.get("tables", []):
+        if table["type"] == "materials" or "материал" in table.get("title", "").lower():
+            tables.append(table)
+
+    if not tables:
+        tables.append(
+            {
+                "id": "materials_default",
+                "type": "materials",
+                "title": "Материалы",
+                "data": [["Нет данных", 0, "шт", 0]],
+                "columns": [
+                    {"title": "Материал", "width": 200, "type": "text"},
+                    {"title": "Количество", "width": 100, "type": "numeric"},
+                    {"title": "Ед. изм.", "width": 80, "type": "text"},
+                    {"title": "Стоимость", "width": 120, "type": "numeric"},
+                ],
+            }
+        )
+
+    session["tables"] = [t for t in session.get("tables", []) if t["type"] != "materials"]
+    session["tables"].extend(tables)
+
+    logger.info(f"Анализ материалов завершен. Найдено материалов: {len(tables[0]['data']) if tables else 0}")
+
+    return {
+        "success": True,
+        "analysis": result.get("response", ""),
+        "parsed_data": parsed_data,
+        "tables": tables,
+        "reasoning": parsed_data.get("reasoning", ""),
+    }
+
+
+@app.post("/api/analyze/operations")
+async def analyze_operations(session_id: str = Form(...), drawing_ids: str = Form("")):
+    session = get_session(session_id)
+
+    if not session["drawings"]:
+        raise HTTPException(status_code=400, detail="Нет загруженных чертежей")
+
+    selected_ids = drawing_ids.split(",") if drawing_ids else []
+    images_to_analyze = []
+
+    if selected_ids:
+        for drawing in session["drawings"]:
+            if drawing["id"] in selected_ids:
+                images_to_analyze.append(drawing["base64"])
+    else:
+        images_to_analyze = [d["base64"] for d in session["drawings"][:5]]
+
+    if not images_to_analyze:
+        raise HTTPException(status_code=400, detail="Нет чертежей для анализа")
+
+    prompt = load_prompt("operations_analysis")
+    prompt += (
+        f"\n\nПроанализируй {len(images_to_analyze)} инженерных чертежей для определения технологических операций."
+    )
+    prompt += "\n\nВАЖНО: Верни только таблицу операций в Markdown формате."
+
+    logger.info(f"Анализируем операции из {len(images_to_analyze)} чертежей...")
+
+    result = await llama_client.generate(prompt, images_to_analyze)
+
+    if not result.get("success", False):
+        error_msg = result.get("error", "Неизвестная ошибка")
+        logger.error(f"Ошибка AI: {error_msg}")
+        raise HTTPException(status_code=500, detail=f"Ошибка AI: {error_msg}")
+
+    parsed_data = result.get("parsed_data", {})
+    session["analysis_results"]["operations"] = parsed_data
+
+    tables = []
+
     if parsed_data.get("operations"):
         operations_data = []
         for item in parsed_data["operations"]:
@@ -657,14 +523,29 @@ async def analyze_drawings(
             }
         )
 
-    # Добавляем таблицы из парсинга
     for table in parsed_data.get("tables", []):
-        tables.append(table)
+        if table["type"] == "operations" or "операция" in table.get("title", "").lower():
+            tables.append(table)
 
-    # Сохраняем таблицы в сессии
-    session["tables"] = tables
+    if not tables:
+        tables.append(
+            {
+                "id": "operations_default",
+                "type": "operations",
+                "title": "Операции",
+                "data": [["Нет данных", 0, 0]],
+                "columns": [
+                    {"title": "Операция", "width": 250, "type": "text"},
+                    {"title": "Время (ч)", "width": 100, "type": "numeric"},
+                    {"title": "Стоимость", "width": 120, "type": "numeric"},
+                ],
+            }
+        )
 
-    logger.info(f"Анализ завершен. Найдено таблиц: {len(tables)}")
+    session["tables"] = [t for t in session.get("tables", []) if t["type"] != "operations"]
+    session["tables"].extend(tables)
+
+    logger.info(f"Анализ операций завершен. Найдено операций: {len(tables[0]['data']) if tables else 0}")
 
     return {
         "success": True,
@@ -677,7 +558,6 @@ async def analyze_drawings(
 
 @app.get("/api/drawings/{session_id}")
 async def get_drawings(session_id: str):
-    """Получение всех чертежей сессии"""
     session = get_session(session_id)
 
     drawings = []
@@ -686,7 +566,7 @@ async def get_drawings(session_id: str):
             {
                 "id": d["id"],
                 "filename": d["filename"],
-                "url": d["url"],
+                "base64": d["base64"],
                 "size": d["size"],
                 "uploaded_at": d["uploaded_at"],
             }
@@ -701,20 +581,40 @@ async def get_drawings(session_id: str):
     }
 
 
+@app.delete("/api/drawings/{drawing_id}")
+async def delete_drawing(drawing_id: str, session_id: str):
+    session = get_session(session_id)
+
+    drawing_to_delete = None
+    for drawing in session["drawings"]:
+        if drawing["id"] == drawing_id:
+            drawing_to_delete = drawing
+            break
+
+    if not drawing_to_delete:
+        raise HTTPException(status_code=404, detail="Чертеж не найден")
+
+    try:
+        session["drawings"] = [d for d in session["drawings"] if d["id"] != drawing_id]
+        logger.info(f"Удален чертеж: {drawing_to_delete['filename']}")
+
+        return {"success": True, "message": "Чертеж удален", "remaining_drawings": len(session["drawings"])}
+    except Exception as e:
+        logger.error(f"Ошибка удаления чертежа: {e}")
+        raise HTTPException(status_code=500, detail=f"Ошибка удаления: {str(e)}")
+
+
 @app.delete("/api/session/{session_id}")
 async def delete_session(session_id: str):
-    """Удаление сессии"""
     if session_id in sessions:
-        cleanup_session(session_id)
+        del sessions[session_id]
         return {"success": True, "message": "Сессия удалена"}
     else:
         raise HTTPException(status_code=404, detail="Сессия не найдена")
 
 
-# ========== WEBSOCKET ДЛЯ ПОТОКОВОЙ ГЕНЕРАЦИИ ==========
 @app.websocket("/ws/{session_id}")
 async def websocket_chat(websocket: WebSocket, session_id: str):
-    """WebSocket для потокового чата с AI"""
     await websocket.accept()
 
     try:
@@ -727,7 +627,6 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
 
     try:
         while True:
-            # Ожидаем сообщение от клиента
             data = await websocket.receive_text()
 
             try:
@@ -739,7 +638,6 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
             message_type = message.get("type")
 
             if message_type == "chat":
-                # Обработка чат-сообщения
                 user_message = message.get("text", "").strip()
                 drawing_ids = message.get("drawing_ids", [])
                 enable_thinking = message.get("enable_thinking", True)
@@ -748,7 +646,6 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
                     await websocket.send_json({"type": "error", "content": "Пустое сообщение"})
                     continue
 
-                # Добавляем в историю чата
                 session["chat_history"].append(
                     {
                         "role": "user",
@@ -758,7 +655,6 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
                     }
                 )
 
-                # Формируем промпт
                 prompt = load_prompt("chat")
 
                 if enable_thinking:
@@ -767,20 +663,16 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
                 prompt += f"\n\nВопрос пользователя: {user_message}\n"
                 prompt += "Ответь на русском языке, будь точным и профессиональным."
 
-                # Получаем изображения для анализа
                 images_base64 = []
                 if drawing_ids:
                     for drawing in session["drawings"]:
                         if drawing["id"] in drawing_ids:
                             images_base64.append(drawing["base64"])
                 else:
-                    # Берем последние 3 чертежа если не указаны конкретные
                     images_base64 = [d["base64"] for d in session["drawings"][-3:]]
 
-                # Отправляем начало генерации
                 await websocket.send_json({"type": "start_generation", "enable_thinking": enable_thinking})
 
-                # Запускаем потоковую генерацию
                 full_response = ""
                 reasoning_content = ""
                 in_thinking_block = False
@@ -796,7 +688,6 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
 
                             full_response += token
 
-                            # Отслеживаем thinking-блоки
                             if not in_thinking_block and "<think>" in token:
                                 in_thinking_block = True
                             elif in_thinking_block and "</think>" in token:
@@ -805,16 +696,13 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
                             if in_thinking_block:
                                 reasoning_content += token
 
-                            # Отправляем токен клиенту
                             await websocket.send_json(
                                 {"type": "token", "token": token, "in_thinking": in_thinking_block or is_thinking}
                             )
 
                         elif chunk_type == "complete":
-                            # Парсим полный ответ
                             parsed_data = chunk.get("parsed_data", {})
 
-                            # Отправляем распарсенные данные
                             await websocket.send_json(
                                 {
                                     "type": "parsed_data",
@@ -824,16 +712,13 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
                                 }
                             )
 
-                            # Отправляем таблицы если есть
                             tables = parsed_data.get("tables", [])
                             if tables:
                                 await websocket.send_json({"type": "tables", "tables": tables})
                                 tables_found = tables
 
-                            # Завершаем генерацию
                             await websocket.send_json({"type": "end_generation"})
 
-                            # Сохраняем в историю
                             session["chat_history"].append(
                                 {
                                     "role": "assistant",
@@ -857,18 +742,9 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
                     await websocket.send_json({"type": "error", "content": f"Ошибка генерации: {str(e)}"})
 
             elif message_type == "stop_generation":
-                # Остановка генерации
-                if session.get("active_generation"):
-                    try:
-                        session["active_generation"].cancel()
-                        session["active_generation"] = None
-                    except:
-                        pass
-
                 await websocket.send_json({"type": "generation_stopped"})
 
             elif message_type == "ping":
-                # Поддержание соединения
                 await websocket.send_json({"type": "pong", "timestamp": datetime.now().isoformat()})
 
     except WebSocketDisconnect:
@@ -881,83 +757,4 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
             pass
 
 
-# ========== STATIC FILES ==========
-app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
-
-
-# ========== ЗАГРУЗОЧНЫЕ ФАЙЛЫ ==========
-# Создаем дефолтные промпты при запуске
-def create_default_prompts():
-    """Создание дефолтных промптов при первом запуске"""
-    prompts = {
-        "cost_analysis": """Ты инженер-сметчик. Проанализируй предоставленные чертежи и верни структурированные данные.
-
-ВСЕГДА используй следующий формат:
-
-<think>
-[Твои рассуждения и анализ чертежей здесь. Опиши что видишь, какие материалы, размеры, особенности.]
-</think>
-
-{
-  "materials": [
-    {"name": "Сталь 45", "quantity": 2.5, "unit": "кг", "cost": 1500},
-    {"name": "Алюминий АД31", "quantity": 1.2, "unit": "лист", "cost": 3200}
-  ],
-  "operations": [
-    {"name": "Токарная обработка", "time": 2.5, "cost": 2500},
-    {"name": "Фрезерная обработка", "time": 1.5, "cost": 1800}
-  ],
-  "summary": {
-    "total_materials": 4700,
-    "total_operations": 4300,
-    "total": 9000,
-    "estimated_time": "04:00"
-  }
-}
-
-ИЛИ табличный формат:
-
-<think>
-[Анализ чертежа]
-</think>
-
-| Материал | Количество | Ед. изм. | Стоимость |
-|----------|------------|----------|-----------|
-| Сталь 45 | 2.5 | кг | 1500 |
-| Алюминий | 1.0 | лист | 3200 |
-
-| Операция | Время (ч) | Стоимость |
-|----------|-----------|-----------|
-| Токарная | 2.5 | 2500 |
-| Фрезерная | 1.5 | 1800 |
-
-Сводка: Общая стоимость 9000 руб, время 4 часа.""",
-        "chat": """Ты инженер-технолог с 20-летним опытом. Отвечай на вопросы профессионально, но доступно.
-
-Формат ответа:
-
-<think>
-Твои рассуждения здесь. Подумай шаг за шагом, проанализируй чертежи если они есть.
-</think>
-
-Твой финальный ответ здесь. Будь точным и информативным.
-
-Если нужно показать данные в таблице:
-
-| Параметр | Значение | Ед. изм. | Примечание |
-|----------|----------|----------|------------|
-| Длина | 120 | мм | Основной размер |
-| Ширина | 80 | мм | Второстепенный |
-
-Говори на русском языке. Если не уверен - уточни.""",
-    }
-
-    for name, content in prompts.items():
-        path = PROMPTS_DIR / f"{name}.txt"
-        if not path.exists():
-            path.write_text(content, encoding="utf-8")
-            logger.info(f"Создан промпт: {name}")
-
-
-# Создаем промпты при импорте
-create_default_prompts()
+app.mount("/static", StaticFiles(directory="static"), name="static")
