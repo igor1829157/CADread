@@ -163,6 +163,15 @@ class LlamaClient:
             "stream_options": {"include_usage": True},
         }
 
+        # Add strict format instructions to system message if not present
+        if not any("КРИТИЧЕСКОЕ ТРЕБОВАНИЕ" in str(msg) for msg in messages):
+            system_message = {
+                "role": "system",
+                "content": "ФОРМАТ ОТВЕТА: ВСЕГДА используй <think>рассуждения</think>ФИНАЛЬНЫЙ ОТВЕТ. НИКОГДА не смешивай рассуждения и ответ. ЗАКРЫВАЙ теги правильно. НАРУШЕНИЕ приведет к ошибке.",
+            }
+            messages.insert(0, system_message)
+            payload["messages"] = messages
+
         logger.info(f"Начало потоковой генерации для сессии {session_id}")
 
         try:
@@ -175,6 +184,10 @@ class LlamaClient:
                     return
 
                 full_response = ""
+                in_thinking = False
+                thinking_depth = 0
+                thinking_buffer = ""
+                final_answer_buffer = ""
                 async for line in response.aiter_lines():
                     line = line.strip()
 
@@ -196,17 +209,42 @@ class LlamaClient:
 
                                 if content_chunk:
                                     full_response += content_chunk
-                                    yield {
-                                        "type": "token",
-                                        "token": content_chunk,
-                                        "in_thinking": "<think>" in full_response and "</think>" not in full_response,
-                                    }
+
+                                    # DeepSeek-style thinking detection
+                                    think_open_count = content_chunk.count("<think>")
+                                    think_close_count = content_chunk.count("</think>")
+                                    thinking_depth += think_open_count - think_close_count
+                                    thinking_depth = max(0, thinking_depth)
+                                    in_thinking = thinking_depth > 0
+
+                                    # Only yield tokens when not in thinking mode
+                                    if not in_thinking:
+                                        yield {
+                                            "type": "token",
+                                            "token": content_chunk,
+                                            "in_thinking": in_thinking,
+                                        }
+                                    else:
+                                        # Buffer thinking content
+                                        thinking_buffer += content_chunk
 
                         except json.JSONDecodeError as e:
                             logger.warning(f"JSON decode error: {e}, line: {line}")
                             continue
 
-                parsed_data = parse_ai_response(full_response)
+                # Final parsing with robust error handling
+                try:
+                    parsed_data = parse_ai_response(full_response)
+                except Exception as e:
+                    logger.error(f"Error parsing AI response: {e}")
+                    parsed_data = {
+                        "reasoning": thinking_buffer.strip() if thinking_buffer else "",
+                        "final_answer": final_answer_buffer.strip() if final_answer_buffer else full_response.strip(),
+                        "materials": [],
+                        "operations": [],
+                        "tables": [],
+                    }
+
                 yield {"type": "complete", "full_response": full_response, "parsed_data": parsed_data}
 
         except Exception as e:
@@ -247,14 +285,67 @@ def parse_ai_response(text: str) -> Dict[str, Any]:
         "tables": [],
     }
 
-    think_pattern = r"<think>(.*?)</think>"
-    think_match = re.search(think_pattern, text, re.DOTALL | re.IGNORECASE)
+    try:
+        # DeepSeek-style simple parsing
+        if "<think>" in text and "</think>" in text:
+            try:
+                reasoning_start = text.index("<think>") + len("<think>")
+                reasoning_end = text.index("</think>")
+                result["reasoning"] = text[reasoning_start:reasoning_end].strip()
+                remaining_text = text[:reasoning_start] + text[reasoning_end + len("</think>") :]
+            except:
+                remaining_text = text
+        else:
+            remaining_text = text
 
-    if think_match:
-        result["reasoning"] = think_match.group(1).strip()
-        text = re.sub(think_pattern, "", text, flags=re.DOTALL | re.IGNORECASE)
+        # Extract tables
+        table_pattern = r"(?:\|.*\|\n)(?:\|[-:\s|]+\|\n)(?:(?:\|.*\|\n?)+)"
+        table_matches = re.findall(table_pattern, remaining_text)
 
-    result["final_answer"] = text.strip()
+        for i, table_text in enumerate(table_matches):
+            lines = [line.strip() for line in table_text.strip().split("\n") if line.strip()]
+
+            if len(lines) >= 2:
+                headers = [cell.strip() for cell in lines[0].split("|") if cell.strip()]
+                table_data = []
+                for line in lines[2:]:
+                    cells = [cell.strip() for cell in line.split("|") if cell.strip()]
+                    if cells and len(cells) == len(headers):
+                        table_data.append(cells)
+
+                if table_data:
+                    table_type = "generic"
+                    headers_lower = [h.lower() for h in headers]
+
+                    if any(word in headers_lower for word in ["материал", "material", "наименование"]):
+                        table_type = "materials"
+                    elif any(word in headers_lower for word in ["операция", "operation", "процесс"]):
+                        table_type = "operations"
+
+                    table_obj = {
+                        "id": f"table_{i}",
+                        "type": table_type,
+                        "title": "Материалы" if table_type == "materials" else "Операции",
+                        "headers": headers,
+                        "data": table_data,
+                        "columns": [
+                            {"title": header, "width": max(100, len(header) * 10), "type": "text"} for header in headers
+                        ],
+                    }
+
+                    result["tables"].append(table_obj)
+
+        # Clean remaining text
+        remaining_text = re.sub(table_pattern, "", remaining_text, flags=re.DOTALL)
+        remaining_text = re.sub(r"<think[^>]*>", "", remaining_text)
+        remaining_text = re.sub(r"</think>", "", remaining_text)
+
+        result["final_answer"] = remaining_text.strip()
+
+    except Exception as e:
+        logger.error(f"Error parsing AI response: {e}")
+
+    return result
 
     table_pattern = r"(?:\|.*\|\n)(?:\|[-:\s|]+\|\n)(?:(?:\|.*\|\n?)+)"
     table_matches = re.findall(table_pattern, text)
@@ -674,8 +765,6 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
                 await websocket.send_json({"type": "start_generation", "enable_thinking": enable_thinking})
 
                 full_response = ""
-                reasoning_content = ""
-                in_thinking_block = False
                 tables_found = []
 
                 try:
@@ -688,17 +777,7 @@ async def websocket_chat(websocket: WebSocket, session_id: str):
 
                             full_response += token
 
-                            if not in_thinking_block and "<think>" in token:
-                                in_thinking_block = True
-                            elif in_thinking_block and "</think>" in token:
-                                in_thinking_block = False
-
-                            if in_thinking_block:
-                                reasoning_content += token
-
-                            await websocket.send_json(
-                                {"type": "token", "token": token, "in_thinking": in_thinking_block or is_thinking}
-                            )
+                            await websocket.send_json({"type": "token", "token": token, "in_thinking": is_thinking})
 
                         elif chunk_type == "complete":
                             parsed_data = chunk.get("parsed_data", {})

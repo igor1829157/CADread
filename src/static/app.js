@@ -911,19 +911,80 @@ function handleWebSocketMessage(event) {
                     currentAiMessage
                         .querySelector(".typing-indicator")
                         ?.remove();
+
                     const token = data.token;
                     const isThinking = data.in_thinking;
-                    const span = document.createElement("span");
-                    span.className = isThinking ? "token-thinking" : "";
-                    span.textContent = token;
-                    currentAiMessage.appendChild(span);
-                    scrollChatToBottom();
+
+                    // Only add non-thinking tokens to main message
+                    if (!isThinking) {
+                        const span = document.createElement("span");
+                        span.textContent = token;
+                        currentAiMessage.appendChild(span);
+                        scrollChatToBottom();
+                    }
+                }
+                break;
+
+            case "token":
+                // This case should not be reached, but handle it just in case
+                break;
+
+            case "parsed_data":
+                // Create reasoning container if reasoning was extracted
+                if (currentAiMessage && data.reasoning) {
+                    const reasoningContainer = document.createElement("div");
+                    reasoningContainer.className = "reasoning-container";
+
+                    const reasoningHeader = document.createElement("div");
+                    reasoningHeader.className = "reasoning-header";
+                    reasoningHeader.innerHTML = `
+                        <span class="reasoning-label">Рассуждения</span>
+                        <button class="reasoning-toggle" onclick="toggleReasoning(this)" aria-expanded="true" aria-label="Показать/скрыть рассуждения">
+                            <span class="icon icon-arrow-down"></span>
+                        </button>
+                    `;
+
+                    const reasoningContent = document.createElement("div");
+                    reasoningContent.className = "reasoning-content";
+                    reasoningContent.innerHTML = `<pre>${data.reasoning}</pre>`;
+
+                    reasoningContainer.appendChild(reasoningHeader);
+                    reasoningContainer.appendChild(reasoningContent);
+
+                    // Insert at the beginning of the message
+                    if (currentAiMessage.firstChild) {
+                        currentAiMessage.insertBefore(
+                            reasoningContainer,
+                            currentAiMessage.firstChild,
+                        );
+                    } else {
+                        currentAiMessage.appendChild(reasoningContainer);
+                    }
                 }
                 break;
 
             case "end_generation":
                 isGenerating = false;
                 document.getElementById("sendBtn").disabled = false;
+
+                // Finalize thinking container if it exists
+                const thinkingContainer = currentAiMessage?.querySelector(
+                    ".thinking-container",
+                );
+                if (
+                    thinkingContainer &&
+                    !thinkingContainer.classList.contains("thinking-complete")
+                ) {
+                    thinkingContainer.classList.add("thinking-complete");
+                    if (
+                        thinkingContainer.innerHTML.trim() ===
+                        '<div class="thinking-label">Рассуждения:</div>'
+                    ) {
+                        // Empty thinking container - remove it
+                        thinkingContainer.remove();
+                    }
+                }
+
                 currentAiMessage = null;
                 break;
 
@@ -992,6 +1053,24 @@ function addMessage(type, text) {
 function scrollChatToBottom() {
     const container = document.getElementById("chatMessages");
     container.scrollTop = container.scrollHeight;
+}
+
+function toggleReasoning(button) {
+    const container = button.closest(".reasoning-container");
+    const content = container.querySelector(".reasoning-content");
+    const icon = button.querySelector(".icon");
+
+    if (content.classList.contains("collapsed")) {
+        content.classList.remove("collapsed");
+        icon.classList.remove("icon-arrow-right");
+        icon.classList.add("icon-arrow-down");
+        button.setAttribute("aria-expanded", "true");
+    } else {
+        content.classList.add("collapsed");
+        icon.classList.remove("icon-arrow-down");
+        icon.classList.add("icon-arrow-right");
+        button.setAttribute("aria-expanded", "false");
+    }
 }
 
 function switchTab(tabName) {
