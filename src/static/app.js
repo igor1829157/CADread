@@ -255,22 +255,36 @@ function zoomImage(delta, clientX, clientY) {
 function resetImageTransform() {
     const viewer = document.getElementById("drawingViewer");
     const image = document.getElementById("drawingImage");
+    const wrapper = document.getElementById("image-wrapper");
 
-    if (image.naturalWidth > 0) {
+    if (image.naturalWidth > 0 && viewer && wrapper) {
+        // Calculate scale to fit image in viewer
         const scaleX = viewer.clientWidth / image.naturalWidth;
         const scaleY = viewer.clientHeight / image.naturalHeight;
         imageState.scale = Math.min(scaleX, scaleY, 1);
+
+        // Center the image
         imageState.offset.x =
             (viewer.clientWidth - image.naturalWidth * imageState.scale) / 2;
         imageState.offset.y =
             (viewer.clientHeight - image.naturalHeight * imageState.scale) / 2;
+
+        // Apply transform to wrapper
         updateImageTransform();
+
+        // Ensure image is visible
+        image.style.opacity = "1";
+        image.style.visibility = "visible";
+        wrapper.style.width = viewer.clientWidth + "px";
+        wrapper.style.height = viewer.clientHeight + "px";
     }
 }
 
 function updateImageTransform() {
     const wrapper = document.getElementById("image-wrapper");
-    wrapper.style.transform = `translate(${imageState.offset.x}px, ${imageState.offset.y}px) scale(${imageState.scale})`;
+    if (wrapper) {
+        wrapper.style.transform = `translate(${imageState.offset.x}px, ${imageState.offset.y}px) scale(${imageState.scale})`;
+    }
 }
 
 async function init() {
@@ -312,18 +326,46 @@ async function loadDrawings() {
     }
 
     try {
-        const response = await fetch(
+        console.log("Loading drawings for session:", window.AppState.sessionId);
+
+        // Try POST first (backend workaround for 405 error)
+        let response = await fetch(
             `/api/drawings/${window.AppState.sessionId}`,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ session_id: window.AppState.sessionId }),
+            },
         );
+
+        // If POST fails with 405, try GET
+        if (response.status === 405) {
+            console.log("POST failed, trying GET...");
+            response = await fetch(
+                `/api/drawings/${window.AppState.sessionId}`,
+                {
+                    method: "GET",
+                },
+            );
+        }
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
         const data = await response.json();
+        console.log("Backend response:", data);
 
         if (data.success) {
+            console.log("Drawings loaded:", data.drawings);
             renderDrawings(data.drawings);
             allDrawings = data.drawings || [];
 
             if (allDrawings.length > 0) {
+                console.log("Switching to first drawing:", allDrawings[0].id);
                 switchDrawing(allDrawings[0].id);
             } else {
+                console.warn("No drawings found in response");
                 document.getElementById("noDrawing").classList.remove("hidden");
                 document
                     .getElementById("drawingContainer")
@@ -331,9 +373,98 @@ async function loadDrawings() {
             }
 
             updateAnalyzeButtons();
+        } else {
+            console.error("Failed to load drawings:", data.error);
+            showToast(data.error || "Ошибка загрузки чертежей", "error");
         }
     } catch (error) {
         console.error("Ошибка загрузки чертежей:", error);
+        showToast("Ошибка загрузки чертежей", "error");
+
+        // Development fallback - use mock data if backend fails
+        if (
+            window.location.hostname === "localhost" ||
+            window.location.hostname === "127.0.0.1"
+        ) {
+            console.log("Using mock data for development");
+            const mockDrawings = [
+                {
+                    id: "mock-1",
+                    filename: "test_drawing.jpg",
+                    base64:
+                        "data:image/jpeg;base64," +
+                        "aGVsbG8gd29ybGQ=".repeat(100),
+                    created_at: new Date().toISOString(),
+                },
+            ];
+            renderDrawings(mockDrawings);
+            allDrawings = mockDrawings;
+            if (mockDrawings.length > 0) {
+                switchDrawing(mockDrawings[0].id);
+            }
+            updateAnalyzeButtons();
+        }
+    }
+}
+
+async function testBackendConnectivity() {
+    try {
+        console.log("Testing backend connectivity...");
+
+        // Test session creation
+        const sessionResponse = await fetch("/api/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+        });
+        console.log("Session response:", sessionResponse.status);
+
+        if (!sessionResponse.ok) {
+            throw new Error(`Session API failed: ${sessionResponse.status}`);
+        }
+
+        const sessionData = await sessionResponse.json();
+        console.log("Session data:", sessionData);
+
+        if (!sessionData.success) {
+            throw new Error(`Session creation failed: ${sessionData.error}`);
+        }
+
+        // Test drawings endpoint
+        let drawingsResponse = await fetch(
+            `/api/drawings/${sessionData.session_id}`,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ session_id: sessionData.session_id }),
+            },
+        );
+
+        // If POST fails with 405, try GET
+        if (drawingsResponse.status === 405) {
+            console.log("POST failed, trying GET...");
+            drawingsResponse = await fetch(
+                `/api/drawings/${sessionData.session_id}`,
+                {
+                    method: "GET",
+                },
+            );
+        }
+
+        console.log("Drawings response:", drawingsResponse.status);
+
+        if (!drawingsResponse.ok) {
+            throw new Error(`Drawings API failed: ${drawingsResponse.status}`);
+        }
+
+        const drawingsData = await drawingsResponse.json();
+        console.log("Drawings data:", drawingsData);
+
+        showToast("Backend connectivity test passed!", "success");
+        return true;
+    } catch (error) {
+        console.error("Backend connectivity test failed:", error);
+        showToast(`Backend test failed: ${error.message}`, "error");
+        return false;
     }
 }
 
@@ -485,18 +616,34 @@ async function uploadDrawing() {
         formData.append("file", file);
 
         try {
+            console.log(
+                "Uploading drawing to session:",
+                window.AppState.sessionId,
+            );
             const response = await fetch("/api/upload", {
                 method: "POST",
                 body: formData,
             });
 
-            if (!response.ok) throw new Error("Ошибка загрузки");
+            console.log("Upload response status:", response.status);
+            if (!response.ok)
+                throw new Error(`HTTP error! status: ${response.status}`);
+
             const data = await response.json();
+            console.log("Upload response data:", data);
+
+            if (!data.success) {
+                throw new Error(data.error || "Ошибка загрузки чертежа");
+            }
 
             await loadDrawings();
 
             if (data.drawing_id) {
+                console.log("Uploaded drawing ID:", data.drawing_id);
                 switchDrawing(data.drawing_id);
+            } else {
+                console.error("No drawing_id returned from upload:", data);
+                showToast("Чертеж загружен, но ID не получен", "warning");
             }
 
             showToast("Чертеж загружен", "success");
@@ -519,6 +666,14 @@ function displayDrawing(url, index, total) {
         noDrawing.classList.add("hidden");
         container.classList.remove("hidden");
 
+        // Reset image to default state
+        image.style.display = "block";
+        image.style.width = "auto";
+        image.style.height = "auto";
+        image.style.maxWidth = "100%";
+        image.style.maxHeight = "100%";
+        image.style.objectFit = "contain";
+
         image.onload = () => {
             imageState.naturalSize = {
                 width: image.naturalWidth,
@@ -535,6 +690,19 @@ function displayDrawing(url, index, total) {
 
         image.src = url;
         counter.textContent = `${index}/${total}`;
+
+        // Force image to display
+        setTimeout(() => {
+            if (image.complete) {
+                resetImageTransform();
+            }
+        }, 100);
+    } else {
+        // No drawing selected - show placeholder
+        noDrawing.classList.remove("hidden");
+        container.classList.add("hidden");
+        image.src = "";
+        image.style.display = "none";
     }
 }
 
