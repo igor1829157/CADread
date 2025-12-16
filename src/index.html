@@ -55,38 +55,40 @@
 
                 <div class="tables-container" id="tablesContainer">
                     <div class="tabs-header" id="tabsHeader">
-                        <button
-                            class="tab active"
-                            onclick="switchTab('materials')"
-                            data-tab-id="materials"
-                        >
-                            Материалы
-                        </button>
-                        <button
-                            class="tab"
-                            onclick="switchTab('operations')"
-                            data-tab-id="operations"
-                        >
-                            Операции
-                        </button>
+                        <div class="tabs-navigation">
+                            <button
+                                class="tab active"
+                                onclick="switchTab('materials')"
+                                data-tab-id="materials"
+                            >
+                                Материалы
+                            </button>
+                            <button
+                                class="tab"
+                                onclick="switchTab('operations')"
+                                data-tab-id="operations"
+                            >
+                                Операции
+                            </button>
+                        </div>
+                        <div class="tabs-controls">
+                            <button
+                                class="btn btn-small"
+                                onclick="exportTable('materials')"
+                            >
+                                Экспорт
+                            </button>
+                            <button
+                                class="btn btn-small btn-primary"
+                                onclick="addRow('materials')"
+                            >
+                                Добавить
+                            </button>
+                        </div>
                     </div>
 
                     <div class="tabs-content" id="tabsContent">
                         <div id="materialsTab" class="tab-pane">
-                            <div class="editor-controls">
-                                <button
-                                    class="btn btn-small"
-                                    onclick="exportTable('materials')"
-                                >
-                                    Экспорт
-                                </button>
-                                <button
-                                    class="btn btn-small btn-primary"
-                                    onclick="addRow('materials')"
-                                >
-                                    Добавить
-                                </button>
-                            </div>
                             <div class="overflow-auto p-3">
                                 <table class="data-table" id="materialsTable">
                                     <thead>
@@ -120,20 +122,6 @@
                         </div>
 
                         <div id="operationsTab" class="tab-pane hidden">
-                            <div class="editor-controls">
-                                <button
-                                    class="btn btn-small"
-                                    onclick="exportTable('operations')"
-                                >
-                                    Экспорт
-                                </button>
-                                <button
-                                    class="btn btn-small btn-primary"
-                                    onclick="addRow('operations')"
-                                >
-                                    Добавить
-                                </button>
-                            </div>
                             <div class="overflow-auto p-3">
                                 <table class="data-table" id="operationsTable">
                                     <thead>
