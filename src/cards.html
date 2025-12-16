@@ -1,0 +1,3539 @@
+<!doctype html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+    <title>Визуальный редактор техпроцесса - CAD Assistant</title>
+    <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --bg-card: #1e293b;
+            --border: #334155;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --accent: #0d9488;
+            --accent-light: #14b8a6;
+            --node-type-material: #3b82f6;
+            --node-type-dimension: #10b981;
+            --node-type-operation: #f59e0b;
+            --node-type-group: #8b5cf6;
+            --node-type-estimate: #06b6d4;
+            --connection-line: #0d9488;
+            --port-input: #ef4444;
+            --port-output: #10b981;
+            --space-xs: 4px;
+            --space-sm: 8px;
+            --space-md: 12px;
+            --space-lg: 16px;
+            --space-xl: 24px;
+            --node-width: 320px;
+            /* Увеличил для сметы */
+            --node-header-height: 32px;
+            --port-size: 12px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            user-select: none;
+        }
+
+        body {
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100vh;
+            overflow: hidden;
+            font-size: 14px;
+        }
+
+        .node-editor-container {
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-primary);
+        }
+
+        .editor-toolbar {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            padding: var(--space-sm) var(--space-lg);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 50px;
+            flex-shrink: 0;
+        }
+
+        .toolbar-left,
+        .toolbar-right {
+            display: flex;
+            align-items: center;
+            gap: var(--space-md);
+        }
+
+        .toolbar-title {
+            font-weight: 600;
+            font-size: 16px;
+            color: var(--text-primary);
+        }
+
+        .editor-workspace {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background:
+                linear-gradient(90deg, var(--border) 1px, transparent 1px) 0 0 / 20px 20px,
+                linear-gradient(var(--border) 1px, transparent 1px) 0 0 / 20px 20px;
+            background-color: var(--bg-primary);
+            cursor: grab;
+        }
+
+        .editor-workspace.panning {
+            cursor: grabbing;
+        }
+
+        .nodes-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transform-origin: 0 0;
+        }
+
+        /* Специальные стили для узлов сметы */
+        .node-type-estimate {
+            background: var(--node-type-estimate);
+        }
+
+        .node.estimate-node {
+            width: 400px;
+            /* Ещё шире для сметы */
+        }
+
+        .estimate-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: var(--space-sm);
+            font-size: 12px;
+        }
+
+        .estimate-table th,
+        .estimate-table td {
+            border: 1px solid var(--border);
+            padding: var(--space-xs) var(--space-sm);
+            text-align: left;
+        }
+
+        .estimate-table th {
+            background: rgba(15, 23, 42, 0.8);
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .estimate-table td {
+            background: rgba(15, 23, 42, 0.6);
+        }
+
+        .estimate-table .quantity,
+        .estimate-table .price,
+        .estimate-table .total {
+            text-align: right;
+            width: 80px;
+        }
+
+        .estimate-summary {
+            margin-top: var(--space-md);
+            padding: var(--space-sm);
+            background: rgba(15, 23, 42, 0.8);
+            border-radius: 4px;
+            border: 1px solid var(--border);
+        }
+
+        .summary-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: var(--space-xs);
+        }
+
+        .summary-total {
+            font-weight: bold;
+            border-top: 1px solid var(--border);
+            padding-top: var(--space-xs);
+            margin-top: var(--space-xs);
+        }
+
+        .node {
+            position: absolute;
+            width: var(--node-width);
+            min-height: 60px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+            display: flex;
+            flex-direction: column;
+            cursor: move;
+            transition: box-shadow 0.2s, border-color 0.2s;
+            z-index: 10;
+        }
+
+        .node:hover {
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+        }
+
+        .node.selected {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.3);
+        }
+
+        .node-header {
+            height: var(--node-header-height);
+            background: var(--node-header);
+            border-bottom: 1px solid var(--border);
+            border-radius: 6px 6px 0 0;
+            padding: 0 var(--space-md);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-weight: 600;
+            font-size: 13px;
+            color: var(--text-primary);
+            cursor: grab;
+        }
+
+        .node-type {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: var(--space-sm);
+        }
+
+        .node-actions {
+            display: flex;
+            gap: var(--space-xs);
+        }
+
+        .node-action-btn {
+            width: 18px;
+            height: 18px;
+            border-radius: 3px;
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+        }
+
+        .node-action-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary);
+        }
+
+        .node-content {
+            padding: var(--space-md);
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-sm);
+            min-height: 40px;
+            overflow: hidden;
+        }
+
+        .node-field {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-xs);
+        }
+
+        .field-label {
+            font-size: 11px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .field-value {
+            font-size: 13px;
+            color: var(--text-primary);
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: var(--space-sm);
+            min-height: 36px;
+            word-break: break-word;
+            cursor: text;
+        }
+
+        .field-value.editable:hover {
+            background: rgba(15, 23, 42, 0.8);
+        }
+
+        /* Стили для редактирования полей */
+        .field-edit-input {
+            width: 100%;
+            background: var(--bg-primary);
+            border: 1px solid var(--accent);
+            border-radius: 4px;
+            color: var(--text-primary);
+            padding: var(--space-sm);
+            font-size: 13px;
+            outline: none;
+        }
+
+        .field-edit-textarea {
+            width: 100%;
+            background: var(--bg-primary);
+            border: 1px solid var(--accent);
+            border-radius: 4px;
+            color: var(--text-primary);
+            padding: var(--space-sm);
+            font-size: 13px;
+            outline: none;
+            resize: vertical;
+            min-height: 60px;
+            font-family: inherit;
+        }
+
+        .field-edit-buttons {
+            display: flex;
+            gap: var(--space-sm);
+            margin-top: var(--space-sm);
+        }
+
+        .field-edit-btn {
+            flex: 1;
+            padding: var(--space-xs) var(--space-sm);
+            border-radius: 4px;
+            border: none;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .field-edit-save {
+            background: var(--node-type-dimension);
+            color: white;
+        }
+
+        .field-edit-save:hover {
+            background: #0da675;
+        }
+
+        .field-edit-cancel {
+            background: var(--bg-card);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+        }
+
+        .field-edit-cancel:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .editing {
+            position: relative;
+            z-index: 100;
+        }
+
+        .editing::after {
+            content: '';
+            position: absolute;
+            top: -4px;
+            left: -4px;
+            right: -4px;
+            bottom: -4px;
+            border: 2px solid var(--accent);
+            border-radius: 6px;
+            pointer-events: none;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 0.7;
+            }
+
+            50% {
+                opacity: 1;
+            }
+
+            100% {
+                opacity: 0.7;
+            }
+        }
+
+        /* Стили для редактирования сметы */
+        .estimate-edit-buttons {
+            display: flex;
+            gap: var(--space-sm);
+            margin-top: var(--space-sm);
+        }
+
+        .estimate-edit-row {
+            display: flex;
+            align-items: center;
+            gap: var(--space-sm);
+            padding: var(--space-xs) 0;
+            border-bottom: 1px dashed var(--border);
+        }
+
+        .estimate-edit-input {
+            flex: 1;
+            background: var(--bg-primary);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            color: var(--text-primary);
+            padding: 4px 8px;
+            font-size: 12px;
+            outline: none;
+        }
+
+        .estimate-edit-input:focus {
+            border-color: var(--accent);
+        }
+
+        .estimate-edit-number {
+            width: 80px;
+            text-align: right;
+        }
+
+        .estimate-row-actions {
+            display: flex;
+            gap: 4px;
+        }
+
+        .row-action-btn {
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            border: none;
+            background: var(--bg-card);
+            color: var(--text-primary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+        }
+
+        .row-action-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .row-action-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .add-estimate-row {
+            width: 100%;
+            padding: var(--space-sm);
+            background: rgba(13, 148, 136, 0.1);
+            border: 1px dashed var(--accent);
+            border-radius: 4px;
+            color: var(--accent-light);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: var(--space-sm);
+            margin-top: var(--space-md);
+            transition: all 0.2s;
+        }
+
+        .add-estimate-row:hover {
+            background: rgba(13, 148, 136, 0.2);
+        }
+
+        .node-ports {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .port {
+            position: absolute;
+            width: var(--port-size);
+            height: var(--port-size);
+            border-radius: 50%;
+            border: 2px solid var(--bg-card);
+            pointer-events: all;
+            cursor: crosshair;
+            z-index: 20;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+
+        .port:hover {
+            transform: translateY(-50%) scale(1.2);
+        }
+
+        .port.input {
+            background: var(--port-input);
+            left: calc(var(--port-size) / -2);
+        }
+
+        .port.output {
+            background: var(--port-output);
+            right: calc(var(--port-size) / -2);
+        }
+
+        .connections-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .connection {
+            stroke: var(--connection-line);
+            stroke-width: 2;
+            fill: none;
+            pointer-events: stroke;
+            transition: stroke 0.2s, stroke-width 0.2s;
+        }
+
+        .connection:hover {
+            stroke-width: 3;
+        }
+
+        .connection.selected {
+            stroke: #f59e0b;
+            stroke-width: 3;
+            filter: drop-shadow(0 0 2px rgba(245, 158, 11, 0.5));
+        }
+
+        .node-palette {
+            position: absolute;
+            top: var(--space-lg);
+            left: var(--space-lg);
+            width: 180px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: var(--space-md);
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-sm);
+            z-index: 100;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+        }
+
+        .palette-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: var(--space-xs);
+        }
+
+        .palette-node-type {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: var(--space-sm);
+            cursor: grab;
+            display: flex;
+            align-items: center;
+            gap: var(--space-sm);
+            transition: all 0.2s;
+        }
+
+        .palette-node-type:hover {
+            background: rgba(255, 255, 255, 0.05);
+            transform: translateY(-1px);
+        }
+
+        .palette-node-type:active {
+            cursor: grabbing;
+        }
+
+        .node-group {
+            position: absolute;
+            border-radius: 8px;
+            z-index: 9;
+            transition: all 0.3s ease;
+            overflow: hidden;
+        }
+
+        .node-group.collapsed {
+            background: rgba(139, 92, 246, 0.15);
+            border: 2px solid var(--node-type-group);
+            box-shadow: 0 4px 12px rgba(139, 92, 246, 0.2);
+            min-height: 80px;
+            min-width: 180px;
+            cursor: move;
+        }
+
+        .node-group.collapsed:hover {
+            background: rgba(139, 92, 246, 0.25);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(139, 92, 246, 0.3);
+        }
+
+        .node-group:not(.collapsed) {
+            background: rgba(139, 92, 246, 0.05);
+            border: 2px solid var(--node-type-group);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            cursor: move;
+        }
+
+        .group-header {
+            background: var(--node-type-group);
+            color: white;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: grab;
+            user-select: none;
+        }
+
+        .group-toggle-btn {
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            transition: transform 0.2s;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .group-toggle-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.1);
+        }
+
+        .group-node-count {
+            font-size: 11px;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 2px 6px;
+            border-radius: 10px;
+            min-width: 20px;
+            text-align: center;
+        }
+
+        .context-menu {
+            position: absolute;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: var(--space-xs);
+            min-width: 160px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+            z-index: 1000;
+            display: none;
+        }
+
+        .context-menu-item {
+            padding: var(--space-sm) var(--space-md);
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: var(--space-sm);
+        }
+
+        .context-menu-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .context-menu-divider {
+            height: 1px;
+            background: var(--border);
+            margin: var(--space-xs) 0;
+        }
+
+        .btn {
+            padding: var(--space-sm) var(--space-md);
+            border-radius: 4px;
+            border: none;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: var(--space-sm);
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: var(--accent-light);
+        }
+
+        .btn-secondary {
+            background: var(--bg-card);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .btn-success {
+            background: var(--node-type-dimension);
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #0da675;
+        }
+
+        .btn-warning {
+            background: var(--node-type-operation);
+            color: white;
+        }
+
+        .btn-warning:hover {
+            background: #e68a00;
+        }
+
+        .btn-icon {
+            width: 32px;
+            height: 32px;
+            padding: 0;
+        }
+
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s;
+        }
+
+        .modal.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal-content {
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            width: 500px;
+            max-width: 90%;
+            max-height: 80%;
+            overflow: auto;
+            transform: translateY(-20px);
+            transition: transform 0.3s;
+        }
+
+        .modal.active .modal-content {
+            transform: translateY(0);
+        }
+
+        .modal-header {
+            padding: var(--space-lg);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .modal-body {
+            padding: var(--space-lg);
+        }
+
+        .modal-footer {
+            padding: var(--space-lg);
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: flex-end;
+            gap: var(--space-md);
+        }
+
+        .excel-preview {
+            background: var(--bg-primary);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: var(--space-md);
+            max-height: 300px;
+            overflow: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+
+        .excel-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: var(--space-md);
+        }
+
+        .excel-table th,
+        .excel-table td {
+            border: 1px solid var(--border);
+            padding: var(--space-sm);
+            text-align: left;
+            font-size: 11px;
+        }
+
+        .excel-table th {
+            background: var(--bg-card);
+            font-weight: 600;
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .dragging {
+            opacity: 0.8;
+            cursor: grabbing;
+        }
+
+        .connecting {
+            cursor: crosshair;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--accent);
+            border-radius: 4px;
+            padding: var(--space-md) var(--space-lg);
+            max-width: 300px;
+            transform: translateX(100px);
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 1000;
+        }
+
+        .toast.show {
+            transform: translateX(0);
+            opacity: 1;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-secondary);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="node-editor-container">
+        <div class="editor-toolbar">
+            <div class="toolbar-left">
+                <div class="toolbar-title">Визуальный редактор техпроцесса и смет</div>
+                <div style="font-size: 12px; color: var(--text-secondary);">
+                    Узлов: <span id="nodeCount">0</span> | Соединений: <span id="connectionCount">0</span> | Групп:
+                    <span id="groupCount">0</span>
+                </div>
+            </div>
+            <div class="toolbar-right">
+                <button class="btn btn-secondary" id="btnZoomIn" title="Увеличить">+</button>
+                <button class="btn btn-secondary" id="btnZoomOut" title="Уменьшить">-</button>
+                <button class="btn btn-secondary" id="btnResetView" title="Сбросить вид">↺</button>
+                <button class="btn btn-warning" id="btnImportExcel" title="Импорт из Excel">
+                    📥 Импорт
+                </button>
+                <button class="btn btn-success" id="btnExportExcel" title="Экспорт в Excel">
+                    📤 Экспорт
+                </button>
+                <button class="btn btn-primary" id="btnSave" title="Сохранить проект">Сохранить</button>
+            </div>
+        </div>
+
+        <div class="editor-workspace" id="workspace">
+            <div class="nodes-container" id="nodesContainer"></div>
+            <svg class="connections-layer" id="connectionsLayer"></svg>
+
+            <div class="node-palette" id="nodePalette">
+                <div class="palette-title">Доступные узлы</div>
+                <div class="palette-node-type" data-type="material">
+                    <div class="node-type node-type-material"></div>
+                    <span>Материал</span>
+                </div>
+                <div class="palette-node-type" data-type="dimension">
+                    <div class="node-type node-type-dimension"></div>
+                    <span>Габариты</span>
+                </div>
+                <div class="palette-node-type" data-type="operation">
+                    <div class="node-type node-type-operation"></div>
+                    <span>Операция</span>
+                </div>
+                <div class="palette-node-type" data-type="estimate">
+                    <div class="node-type node-type-estimate"></div>
+                    <span>Смета</span>
+                </div>
+                <div class="palette-node-type" data-type="group">
+                    <div class="node-type node-type-group"></div>
+                    <span>Группа</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="context-menu" id="contextMenu">
+        <div class="context-menu-item" data-action="edit">
+            <span>✏️</span> Редактировать
+        </div>
+        <div class="context-menu-item" data-action="delete">
+            <span>🗑️</span> Удалить
+        </div>
+        <div class="context-menu-divider"></div>
+        <div class="context-menu-item" data-action="group">
+            <span>📁</span> Создать группу
+        </div>
+        <div class="context-menu-item" data-action="ungroup">
+            <span>📂</span> Разгруппировать
+        </div>
+        <div class="context-menu-item" data-action="toggleGroup">
+            <span>📁</span> Открыть/Закрыть папку
+        </div>
+        <div class="context-menu-divider"></div>
+        <div class="context-menu-item" data-action="copy">
+            <span>📋</span> Копировать
+        </div>
+        <div class="context-menu-item" data-action="paste">
+            <span>📝</span> Вставить
+        </div>
+        <div class="context-menu-divider" id="connectionMenuDivider" style="display: none;"></div>
+        <div class="context-menu-item" data-action="deleteConnection" id="connectionMenuItem" style="display: none;">
+            <span>🔗</span> Удалить соединение
+        </div>
+    </div>
+
+    <div class="modal" id="importModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Импорт данных из Excel</h3>
+                <button class="btn btn-icon" onclick="hideModal('importModal')">
+                    <span>✕</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p style="margin-bottom: var(--space-md); color: var(--text-secondary);">
+                    Загрузите файл Excel (.xlsx, .xls) с данными техпроцесса или сметы.
+                </p>
+
+                <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                    <input type="file" id="excelFileInput" class="file-input" accept=".xlsx,.xls,.csv">
+                    <button class="btn btn-primary" onclick="document.getElementById('excelFileInput').click()">
+                        📁 Выбрать файл Excel
+                    </button>
+                    <div id="fileName" style="color: var(--text-secondary); font-size: 12px; text-align: center;">
+                        Файл не выбран
+                    </div>
+                </div>
+
+                <div id="importPreview" style="margin-top: var(--space-lg);">
+                    <h4 style="margin-bottom: var(--space-md);">Параметры импорта</h4>
+                    <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+                        <div>
+                            <label style="display: block; margin-bottom: var(--space-xs);">Тип импорта:</label>
+                            <select id="importType" class="field-value" style="width: 100%;">
+                                <option value="estimate">Импорт сметы (таблица с позициями)</option>
+                                <option value="operations">Импорт операций (простой список)</option>
+                                <option value="auto">Автоопределение</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display: block; margin-bottom: var(--space-xs);">Группировать по
+                                разделам:</label>
+                            <input type="checkbox" id="groupBySections" checked>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="hideModal('importModal')">Отмена</button>
+                <button class="btn btn-primary" id="btnConfirmImport" onclick="confirmImport()" disabled>
+                    Импортировать
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <input type="file" id="excelImportInput" class="file-input" accept=".xlsx,.xls,.csv">
+
+    <script>
+        const state = {
+            nodes: [],
+            connections: [],
+            groups: [],
+            selectedNodes: [],
+            selectedConnection: null,
+            scale: 1,
+            offset: { x: 0, y: 0 },
+            isDragging: false,
+            isPanning: false,
+            isConnecting: false,
+            connectionStart: null,
+            clipboard: null,
+            nextNodeId: 1,
+            nextConnectionId: 1,
+            nextGroupId: 1,
+            importData: null,
+            workspaceStartPan: { x: 0, y: 0 },
+            initialPanOffset: { x: 0, y: 0 },
+            contextMenuType: null,
+            contextMenuTargetId: null
+        };
+
+        const nodeTypes = {
+            material: {
+                name: "Материал",
+                color: "node-type-material",
+                ports: [
+                    { id: "output", type: "output", y: 0.5 }
+                ],
+                fields: [
+                    { id: "name", label: "Название", value: "Сталь 45", editable: true },
+                    { id: "density", label: "Плотность", value: "7.85 г/см³", editable: true },
+                    { id: "grade", label: "Марка", value: "Ст3", editable: true }
+                ]
+            },
+            dimension: {
+                name: "Габариты",
+                color: "node-type-dimension",
+                ports: [
+                    { id: "input", type: "input", y: 0.5 },
+                    { id: "output", type: "output", y: 0.5 }
+                ],
+                fields: [
+                    { id: "length", label: "Длина", value: "100 мм", editable: true },
+                    { id: "width", label: "Ширина", value: "50 мм", editable: true },
+                    { id: "height", label: "Высота", value: "20 мм", editable: true },
+                    { id: "volume", label: "Объем", value: "100 см³", editable: true }
+                ]
+            },
+            operation: {
+                name: "Операция",
+                color: "node-type-operation",
+                ports: [
+                    { id: "input", type: "input", y: 0.5 },
+                    { id: "output", type: "output", y: 0.5 }
+                ],
+                fields: [
+                    { id: "name", label: "Название", value: "Токарная обработка", editable: true },
+                    { id: "time", label: "Время", value: "2.5 ч", editable: true },
+                    { id: "tool", label: "Инструмент", value: "Резец Т15К6", editable: true },
+                    { id: "machine", label: "Станок", value: "Токарный 1К62", editable: true }
+                ]
+            },
+            estimate: {
+                name: "Смета",
+                color: "node-type-estimate",
+                ports: [
+                    { id: "input", type: "input", y: 0.5 },
+                    { id: "output", type: "output", y: 0.5 }
+                ],
+                fields: [
+                    { id: "name", label: "Название сметы", value: "", editable: true },
+                    { id: "description", label: "Описание", value: "", editable: true }
+                ]
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', function () {
+            initializeEditor();
+            setupEventListeners();
+            createSampleNodes();
+            updateCounters();
+            setupExcelImport();
+            setupKeyboardShortcuts();
+
+            // Добавляем глобальный обработчик для Escape
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') {
+                    // Снимаем режим редактирования со всех узлов
+                    document.querySelectorAll('[data-editing="true"]').forEach(el => {
+                        const nodeId = el.dataset.nodeId;
+                        if (nodeId) {
+                            delete el.dataset.editing;
+                            const node = state.nodes.find(n => n.id === parseInt(nodeId));
+                            if (node) renderNode(node);
+                        }
+                    });
+
+                    // Снимаем выделение
+                    clearSelection();
+                    if (state.selectedConnection) {
+                        const path = document.getElementById(`connection-${state.selectedConnection}`);
+                        if (path) {
+                            path.classList.remove('selected');
+                        }
+                        state.selectedConnection = null;
+                    }
+                }
+            });
+        });
+
+        function initializeEditor() {
+            resetView();
+            setupWorkspaceEvents();
+            setupNodePalette();
+            setupContextMenu();
+        }
+
+        function createSampleNodes() {
+            // Создаем узлы
+            const materialNode = createNode({
+                id: state.nextNodeId++,
+                type: 'material',
+                x: 300,
+                y: 100,
+                title: 'Материал детали'
+            });
+
+            const dimensionNode = createNode({
+                id: state.nextNodeId++,
+                type: 'dimension',
+                x: 300,
+                y: 250,
+                title: 'Габариты заготовки'
+            });
+
+            const op1 = createNode({
+                id: state.nextNodeId++,
+                type: 'operation',
+                x: 600,
+                y: 100,
+                title: 'Резка заготовки'
+            });
+
+            const op2 = createNode({
+                id: state.nextNodeId++,
+                type: 'operation',
+                x: 600,
+                y: 250,
+                title: 'Токарная обработка'
+            });
+
+            const op3 = createNode({
+                id: state.nextNodeId++,
+                type: 'operation',
+                x: 600,
+                y: 400,
+                title: 'Фрезерование'
+            });
+
+            // Создаем соединения
+            createConnection({
+                id: state.nextConnectionId++,
+                from: { nodeId: materialNode.id, portId: 'output' },
+                to: { nodeId: dimensionNode.id, portId: 'input' }
+            });
+
+            createConnection({
+                id: state.nextConnectionId++,
+                from: { nodeId: dimensionNode.id, portId: 'output' },
+                to: { nodeId: op1.id, portId: 'input' }
+            });
+
+            createConnection({
+                id: state.nextConnectionId++,
+                from: { nodeId: op1.id, portId: 'output' },
+                to: { nodeId: op2.id, portId: 'input' }
+            });
+
+            createConnection({
+                id: state.nextConnectionId++,
+                from: { nodeId: op2.id, portId: 'output' },
+                to: { nodeId: op3.id, portId: 'input' }
+            });
+
+            // Создаем группу (свернутую по умолчанию)
+            createGroup({
+                id: state.nextGroupId++,
+                name: 'Основные операции',
+                nodes: [op1.id, op2.id, op3.id],
+                x: 550,
+                y: 80,
+                width: 300,
+                height: 400,
+                collapsed: true // Свернута по умолчанию как папка
+            });
+        }
+
+        // ===================== ФУНКЦИИ РЕДАКТИРОВАНИЯ ПОЛЕЙ =====================
+
+        function editField(nodeId, fieldId) {
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (!node) return;
+
+            const field = node.fields.find(f => f.id === fieldId);
+            if (!field) return;
+
+            const nodeElement = document.querySelector(`[data-node-id="${nodeId}"]`);
+            if (!nodeElement) return;
+
+            const fieldElement = nodeElement.querySelector(`[data-field-id="${fieldId}"]`);
+            if (!fieldElement) return;
+
+            // Если уже в режиме редактирования - выходим
+            if (fieldElement.classList.contains('editing')) return;
+
+            // Сохраняем исходное значение
+            const originalValue = field.value;
+
+            // Добавляем класс редактирования
+            fieldElement.classList.add('editing');
+
+            // Создаем элементы для редактирования
+            let inputElement;
+            const isLongText = fieldId === 'description' || field.label.toLowerCase().includes('описание');
+
+            if (isLongText) {
+                inputElement = document.createElement('textarea');
+                inputElement.className = 'field-edit-textarea';
+                inputElement.value = originalValue;
+                inputElement.rows = 4;
+            } else {
+                inputElement = document.createElement('input');
+                inputElement.type = 'text';
+                inputElement.className = 'field-edit-input';
+                inputElement.value = originalValue;
+            }
+
+            // Создаем кнопки
+            const buttonsDiv = document.createElement('div');
+            buttonsDiv.className = 'field-edit-buttons';
+
+            const saveButton = document.createElement('button');
+            saveButton.type = 'button';
+            saveButton.className = 'field-edit-btn field-edit-save';
+            saveButton.textContent = 'Сохранить';
+
+            const cancelButton = document.createElement('button');
+            cancelButton.type = 'button';
+            cancelButton.className = 'field-edit-btn field-edit-cancel';
+            cancelButton.textContent = 'Отмена';
+
+            buttonsDiv.appendChild(saveButton);
+            buttonsDiv.appendChild(cancelButton);
+
+            // Очищаем поле и добавляем элементы
+            fieldElement.innerHTML = '';
+            fieldElement.appendChild(inputElement);
+            fieldElement.appendChild(buttonsDiv);
+
+            // Фокус на поле ввода
+            inputElement.focus();
+            if (!isLongText) {
+                inputElement.select();
+            }
+
+            // Функция сохранения
+            const saveField = () => {
+                const newValue = inputElement.value.trim();
+                field.value = newValue;
+                renderNode(node);
+                updateConnectionsForNode(node.id);
+                showToast(`Поле "${field.label}" обновлено`);
+            };
+
+            // Функция отмены
+            const cancelEdit = () => {
+                field.value = originalValue;
+                renderNode(node);
+            };
+
+            // Обработчики событий
+            saveButton.addEventListener('click', saveField);
+            cancelButton.addEventListener('click', cancelEdit);
+
+            inputElement.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !isLongText) {
+                    e.preventDefault();
+                    saveField();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    cancelEdit();
+                }
+            });
+
+            // Закрытие при клике вне элемента
+            const handleClickOutside = (e) => {
+                if (!fieldElement.contains(e.target)) {
+                    saveField();
+                    document.removeEventListener('click', handleClickOutside);
+                }
+            };
+
+            setTimeout(() => {
+                document.addEventListener('click', handleClickOutside);
+            }, 100);
+        }
+
+        // ===================== РЕДАКТИРОВАНИЕ СМЕТЫ =====================
+
+        function editEstimate(nodeId) {
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (!node || node.type !== 'estimate') return;
+
+            const nodeElement = document.querySelector(`[data-node-id="${nodeId}"]`);
+            if (!nodeElement) return;
+
+            // Переключаем режим редактирования сметы
+            if (nodeElement.dataset.editing === 'true') {
+                // Выходим из режима редактирования
+                delete nodeElement.dataset.editing;
+                renderNode(node);
+                showToast('Режим редактирования сметы завершен');
+            } else {
+                // Входим в режим редактирования
+                nodeElement.dataset.editing = 'true';
+                renderEditableEstimate(node);
+                showToast('Режим редактирования сметы включен');
+            }
+        }
+
+        function renderEditableEstimate(node) {
+            const nodeElement = document.querySelector(`[data-node-id="${node.id}"]`);
+            if (!nodeElement) return;
+
+            const nodeType = nodeTypes[node.type];
+            let total = 0;
+
+            // Рассчитываем итого
+            if (node.estimateItems && node.estimateItems.length > 0) {
+                total = node.estimateItems.reduce((sum, item) => {
+                    return sum + (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0);
+                }, 0);
+            }
+
+            const contentHTML = `
+                <div class="node-header">
+                    <div style="display: flex; align-items: center;">
+                        <div class="node-type ${nodeType.color}"></div>
+                        <span>${node.title} (редактирование)</span>
+                    </div>
+                    <div class="node-actions">
+                        <button class="node-action-btn" onclick="editEstimate(${node.id})" title="Завершить редактирование">
+                            ✅
+                        </button>
+                        <button class="node-action-btn" onclick="deleteNode(${node.id})">🗑️</button>
+                    </div>
+                </div>
+                <div class="node-content">
+                    ${node.fields.map(field => `
+                        <div class="node-field">
+                            <div class="field-label">${field.label}</div>
+                            <div class="field-value editable" 
+                                 data-field-id="${field.id}"
+                                 onclick="editField(${node.id}, '${field.id}')">
+                                ${field.value || 'Не указано'}
+                            </div>
+                        </div>
+                    `).join('')}
+                    
+                    <div style="margin-top: var(--space-md);">
+                        <h4 style="margin-bottom: var(--space-md); color: var(--text-secondary);">Позиции сметы:</h4>
+                        
+                        ${node.estimateItems && node.estimateItems.length > 0 ? `
+                            <div id="estimate-edit-container-${node.id}">
+                                ${node.estimateItems.map((item, index) => `
+                                    <div class="estimate-edit-row" data-index="${index}">
+                                        <input type="text" 
+                                               class="estimate-edit-input" 
+                                               value="${item.name || ''}"
+                                               placeholder="Наименование"
+                                               onchange="updateEstimateItem(${node.id}, ${index}, 'name', this.value)">
+                                        <input type="text" 
+                                               class="estimate-edit-input estimate-edit-number" 
+                                               value="${item.quantity || ''}"
+                                               placeholder="Кол-во"
+                                               onchange="updateEstimateItem(${node.id}, ${index}, 'quantity', this.value)">
+                                        <input type="text" 
+                                               class="estimate-edit-input estimate-edit-number" 
+                                               value="${item.price || ''}"
+                                               placeholder="Цена"
+                                               onchange="updateEstimateItem(${node.id}, ${index}, 'price', this.value)">
+                                        <div style="width: 80px; text-align: right; padding: 0 var(--space-sm);">
+                                            ${formatCurrency((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0))}
+                                        </div>
+                                        <div class="estimate-row-actions">
+                                            <button class="row-action-btn" onclick="moveEstimateRow(${node.id}, ${index}, -1)" ${index === 0 ? 'disabled' : ''}>
+                                                ↑
+                                            </button>
+                                            <button class="row-action-btn" onclick="moveEstimateRow(${node.id}, ${index}, 1)" ${index === node.estimateItems.length - 1 ? 'disabled' : ''}>
+                                                ↓
+                                            </button>
+                                            <button class="row-action-btn" onclick="deleteEstimateRow(${node.id}, ${index})" style="color: #ef4444;">
+                                                ×
+                                            </button>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : `
+                            <div style="text-align: center; padding: var(--space-lg); color: var(--text-secondary);">
+                                Нет позиций
+                            </div>
+                        `}
+                        
+                        <button class="add-estimate-row" onclick="addEstimateRow(${node.id})">
+                            + Добавить позицию
+                        </button>
+                    </div>
+                    
+                    ${total > 0 ? `
+                        <div class="estimate-summary">
+                            <div class="summary-row">
+                                <span>Итого:</span>
+                                <span><strong>${formatCurrency(total)}</strong></span>
+                            </div>
+                            ${node.estimateItems.length > 0 ? `
+                                <div class="summary-row">
+                                    <span>Позиций:</span>
+                                    <span>${node.estimateItems.length}</span>
+                                </div>
+                            ` : ''}
+                        </div>
+                    ` : ''}
+                    
+                    <div class="estimate-edit-buttons">
+                        <button class="btn btn-secondary" onclick="importEstimateFromExcel(${node.id})" style="flex: 1;">
+                            📥 Импорт из Excel
+                        </button>
+                        <button class="btn btn-secondary" onclick="exportEstimateToExcel(${node.id})" style="flex: 1;">
+                            📤 Экспорт в Excel
+                        </button>
+                    </div>
+                </div>
+                <div class="node-ports"></div>
+            `;
+
+            // Находим существующий контейнер контента или создаем новый
+            let contentElement = nodeElement.querySelector('.node-content');
+            if (contentElement) {
+                contentElement.outerHTML = `<div class="node-content">${contentHTML}</div>`;
+            } else {
+                const headerElement = nodeElement.querySelector('.node-header');
+                if (headerElement) {
+                    headerElement.insertAdjacentHTML('afterend', `<div class="node-content">${contentHTML}</div>`);
+                }
+            }
+
+            // Обновляем порты
+            const portsContainer = nodeElement.querySelector('.node-ports');
+            if (portsContainer) {
+                portsContainer.innerHTML = node.ports.map(port => `
+                    <div class="port ${port.type}" 
+                         data-port-id="${port.id}"
+                         data-node-id="${node.id}">
+                    </div>
+                `).join('');
+            }
+        }
+
+        function updateEstimateItem(nodeId, index, field, value) {
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (!node || !node.estimateItems || !node.estimateItems[index]) return;
+
+            node.estimateItems[index][field] = value;
+
+            // Пересчитываем и обновляем отображение строки
+            const rowElement = document.querySelector(`[data-node-id="${nodeId}"] .estimate-edit-row[data-index="${index}"]`);
+            if (rowElement) {
+                const quantity = parseFloat(node.estimateItems[index].quantity) || 0;
+                const price = parseFloat(node.estimateItems[index].price) || 0;
+                const totalCell = rowElement.querySelector('div:nth-child(4)');
+                if (totalCell) {
+                    totalCell.textContent = formatCurrency(quantity * price);
+                }
+            }
+
+            // Обновляем итоговую сумму
+            updateEstimateSummary(nodeId);
+        }
+
+        function addEstimateRow(nodeId) {
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (!node) return;
+
+            if (!node.estimateItems) {
+                node.estimateItems = [];
+            }
+
+            node.estimateItems.push({
+                name: 'Новая позиция',
+                quantity: '1',
+                price: '0',
+                sum: '0'
+            });
+
+            renderEditableEstimate(node);
+            showToast('Добавлена новая позиция');
+        }
+
+        function deleteEstimateRow(nodeId, index) {
+            if (!confirm('Удалить эту позицию из сметы?')) return;
+
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (!node || !node.estimateItems || !node.estimateItems[index]) return;
+
+            node.estimateItems.splice(index, 1);
+            renderEditableEstimate(node);
+            showToast('Позиция удалена из сметы');
+        }
+
+        function moveEstimateRow(nodeId, index, direction) {
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (!node || !node.estimateItems) return;
+
+            const newIndex = index + direction;
+            if (newIndex < 0 || newIndex >= node.estimateItems.length) return;
+
+            // Меняем местами элементы
+            [node.estimateItems[index], node.estimateItems[newIndex]] =
+                [node.estimateItems[newIndex], node.estimateItems[index]];
+
+            renderEditableEstimate(node);
+        }
+
+        function updateEstimateSummary(nodeId) {
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (!node) return;
+
+            const nodeElement = document.querySelector(`[data-node-id="${nodeId}"]`);
+            if (!nodeElement) return;
+
+            const summaryElement = nodeElement.querySelector('.estimate-summary');
+            if (!summaryElement) return;
+
+            const total = node.estimateItems.reduce((sum, item) => {
+                return sum + (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0);
+            }, 0);
+
+            summaryElement.querySelector('.summary-row:nth-child(1) span:nth-child(2)').textContent = formatCurrency(total);
+            summaryElement.querySelector('.summary-row:nth-child(2) span:nth-child(2)').textContent = node.estimateItems.length;
+        }
+
+        function importEstimateFromExcel(nodeId) {
+            // Создаем временный input для загрузки файла
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.xlsx,.xls,.csv';
+            input.style.display = 'none';
+
+            input.onchange = function (e) {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const firstSheet = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[firstSheet];
+                        const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+
+                        const node = state.nodes.find(n => n.id === nodeId);
+                        if (!node) return;
+
+                        if (!node.estimateItems) {
+                            node.estimateItems = [];
+                        }
+
+                        let importedCount = 0;
+
+                        for (let i = 0; i < jsonData.length; i++) {
+                            const row = jsonData[i];
+                            if (!row || row.length < 2) continue;
+
+                            // Пропускаем заголовки
+                            if (i === 0 && (row[0] === 'Наименование' || row[0] === 'Название')) continue;
+
+                            node.estimateItems.push({
+                                name: row[0] || `Позиция ${node.estimateItems.length + 1}`,
+                                quantity: row[1] || '1',
+                                price: row[2] || '0',
+                                sum: '0'
+                            });
+                            importedCount++;
+                        }
+
+                        renderEditableEstimate(node);
+                        showToast(`Импортировано ${importedCount} позиций из Excel`);
+
+                    } catch (error) {
+                        console.error('Ошибка импорта:', error);
+                        showToast('Ошибка импорта данных', 'error');
+                    }
+                };
+
+                reader.readAsArrayBuffer(file);
+            };
+
+            document.body.appendChild(input);
+            input.click();
+            document.body.removeChild(input);
+        }
+
+        function exportEstimateToExcel(nodeId) {
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (!node || !node.estimateItems || node.estimateItems.length === 0) {
+                showToast('Нет данных для экспорта', 'warning');
+                return;
+            }
+
+            try {
+                const wb = XLSX.utils.book_new();
+                const wsData = [
+                    ['Наименование', 'Количество', 'Цена', 'Сумма']
+                ];
+
+                node.estimateItems.forEach(item => {
+                    const quantity = parseFloat(item.quantity) || 0;
+                    const price = parseFloat(item.price) || 0;
+                    const sum = quantity * price;
+
+                    wsData.push([
+                        item.name || '',
+                        quantity,
+                        price,
+                        sum
+                    ]);
+                });
+
+                // Добавляем итог
+                const total = node.estimateItems.reduce((sum, item) => {
+                    return sum + (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0);
+                }, 0);
+
+                wsData.push(['', '', 'ИТОГО:', total]);
+
+                const ws = XLSX.utils.aoa_to_sheet(wsData);
+                XLSX.utils.book_append_sheet(wb, ws, 'Смета');
+
+                const fileName = `Смета_${node.title || 'без названия'}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+                XLSX.writeFile(wb, fileName);
+
+                showToast('Смета успешно экспортирована в Excel');
+
+            } catch (error) {
+                console.error('Ошибка при экспорте:', error);
+                showToast('Ошибка при экспорте в Excel', 'error');
+            }
+        }
+
+        // ===================== ФИКСЫ ДЛЯ ПЕРЕМЕЩЕНИЯ И МАСШТАБИРОВАНИЯ =====================
+
+        function setupWorkspaceEvents() {
+            const workspace = document.getElementById('workspace');
+
+            // Панорамирование рабочей области зажатием ЛКМ
+            workspace.addEventListener('mousedown', (e) => {
+                if (e.button === 0 && !e.target.closest('.node') && !e.target.closest('.port') && !e.target.closest('.group-header')) {
+                    e.preventDefault();
+                    startWorkspacePan(e.clientX, e.clientY);
+                }
+            });
+
+            // Колёсико мыши для масштабирования
+            workspace.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                zoomWorkspace(-e.deltaY * 0.001, e.clientX, e.clientY);
+            });
+
+            // Двойной клик для сброса вида
+            workspace.addEventListener('dblclick', (e) => {
+                if (e.target === workspace) {
+                    resetView();
+                }
+            });
+
+            // Клик для сброса выделения
+            workspace.addEventListener('click', (e) => {
+                if (e.target === workspace) {
+                    clearSelection();
+                }
+            });
+        }
+
+        function startWorkspacePan(startX, startY) {
+            state.isPanning = true;
+            state.workspaceStartPan = { x: startX, y: startY };
+            state.initialPanOffset = { ...state.offset };
+            document.getElementById('workspace').classList.add('panning');
+
+            const onMouseMove = (e) => {
+                if (state.isPanning) {
+                    const dx = e.clientX - state.workspaceStartPan.x;
+                    const dy = e.clientY - state.workspaceStartPan.y;
+
+                    state.offset.x = state.initialPanOffset.x + dx;
+                    state.offset.y = state.initialPanOffset.y + dy;
+
+                    updateWorkspaceTransform();
+                }
+            };
+
+            const onMouseUp = () => {
+                state.isPanning = false;
+                document.getElementById('workspace').classList.remove('panning');
+                document.removeEventListener('mousemove', onMouseMove);
+                document.removeEventListener('mouseup', onMouseUp);
+            };
+
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+        }
+
+        function zoomWorkspace(delta, clientX, clientY) {
+            const previousScale = state.scale;
+            state.scale = Math.max(0.1, Math.min(5, state.scale * (1 + delta)));
+
+            const workspace = document.getElementById('workspace');
+            const rect = workspace.getBoundingClientRect();
+
+            const workspaceX = clientX - rect.left;
+            const workspaceY = clientY - rect.top;
+
+            const worldX = (workspaceX - state.offset.x) / previousScale;
+            const worldY = (workspaceY - state.offset.y) / previousScale;
+
+            state.offset.x = workspaceX - worldX * state.scale;
+            state.offset.y = workspaceY - worldY * state.scale;
+
+            updateWorkspaceTransform();
+        }
+
+        function updateWorkspaceTransform() {
+            const nodesContainer = document.getElementById('nodesContainer');
+            nodesContainer.style.transform = `translate(${state.offset.x}px, ${state.offset.y}px) scale(${state.scale})`;
+            updateAllConnections(); // Обновляем все соединения при масштабировании
+        }
+
+        function resetView() {
+            state.scale = 1;
+            state.offset.x = 0;
+            state.offset.y = 0;
+            updateWorkspaceTransform();
+        }
+
+        // ===================== УЗЛЫ И СОЕДИНЕНИЯ =====================
+
+        function createNode(config) {
+            const nodeType = nodeTypes[config.type];
+            if (!nodeType) return;
+
+            const node = {
+                id: config.id,
+                type: config.type,
+                title: config.title || nodeType.name,
+                x: config.x || 100,
+                y: config.y || 100,
+                width: config.type === 'estimate' ? 400 : 200,
+                height: 150,
+                fields: JSON.parse(JSON.stringify(nodeType.fields)),
+                ports: JSON.parse(JSON.stringify(nodeType.ports)),
+                selected: false,
+                estimateItems: config.estimateItems || [],
+                groupId: config.groupId || null // ID группы, к которой принадлежит узел
+            };
+
+            state.nodes.push(node);
+            renderNode(node);
+            return node;
+        }
+
+        function renderNode(node) {
+            const nodesContainer = document.getElementById('nodesContainer');
+            const nodeId = node.id;
+
+            let nodeElement = document.querySelector(`[data-node-id="${nodeId}"]`);
+            if (!nodeElement) {
+                nodeElement = document.createElement('div');
+                nodeElement.className = `node ${node.type === 'estimate' ? 'estimate-node' : ''} ${node.selected ? 'selected' : ''}`;
+                nodeElement.dataset.nodeId = nodeId;
+                nodesContainer.appendChild(nodeElement);
+
+                setupNodeEvents(nodeElement, node);
+            }
+
+            nodeElement.style.left = `${node.x}px`;
+            nodeElement.style.top = `${node.y}px`;
+            nodeElement.style.width = `${node.width}px`;
+
+            // Если узел принадлежит свернутой группе - скрываем его
+            if (node.groupId) {
+                const group = state.groups.find(g => g.id === node.groupId);
+                if (group && group.collapsed) {
+                    nodeElement.style.display = 'none';
+                } else {
+                    nodeElement.style.display = 'flex';
+                }
+            } else {
+                nodeElement.style.display = 'flex';
+            }
+
+            let contentHTML = '';
+
+            if (node.type === 'estimate' && node.estimateItems.length > 0) {
+                contentHTML = renderEstimateNode(node);
+            } else {
+                contentHTML = renderStandardNode(node);
+            }
+
+            nodeElement.innerHTML = contentHTML;
+
+            // После рендеринга обновляем порты - все порты теперь по центру (50%)
+            const portsContainer = nodeElement.querySelector('.node-ports');
+            if (portsContainer) {
+                portsContainer.innerHTML = node.ports.map(port => `
+                    <div class="port ${port.type}" 
+                         data-port-id="${port.id}"
+                         data-node-id="${node.id}">
+                    </div>
+                `).join('');
+            }
+        }
+
+        function renderStandardNode(node) {
+            const nodeType = nodeTypes[node.type];
+
+            return `
+                <div class="node-header">
+                    <div style="display: flex; align-items: center;">
+                        <div class="node-type ${nodeType.color}"></div>
+                        <span>${node.title}</span>
+                    </div>
+                    <div class="node-actions">
+                        <button class="node-action-btn" onclick="editNode(${node.id})">✏️</button>
+                        <button class="node-action-btn" onclick="deleteNode(${node.id})">🗑️</button>
+                    </div>
+                </div>
+                <div class="node-content">
+                    ${node.fields.map(field => `
+                        <div class="node-field">
+                            <div class="field-label">${field.label}</div>
+                            <div class="field-value editable" 
+                                 data-field-id="${field.id}"
+                                 onclick="editField(${node.id}, '${field.id}')">
+                                ${field.value || 'Не указано'}
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="node-ports"></div>
+            `;
+        }
+
+        function renderEstimateNode(node) {
+            const nodeType = nodeTypes[node.type];
+            let tableHTML = '';
+            let total = 0;
+
+            if (node.estimateItems && node.estimateItems.length > 0) {
+                tableHTML = `
+                    <table class="estimate-table">
+                        <thead>
+                            <tr>
+                                <th>Наименование</th>
+                                <th class="quantity">Кол-во</th>
+                                <th class="price">Цена</th>
+                                <th class="total">Сумма</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${node.estimateItems.map(item => {
+                    const sum = (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0);
+                    total += sum;
+                    return `
+                                    <tr>
+                                        <td>${item.name || ''}</td>
+                                        <td class="quantity">${item.quantity || ''}</td>
+                                        <td class="price">${item.price ? formatCurrency(item.price) : ''}</td>
+                                        <td class="total">${formatCurrency(sum)}</td>
+                                    </tr>
+                                `;
+                }).join('')}
+                        </tbody>
+                    </table>
+                `;
+            }
+
+            return `
+                <div class="node-header">
+                    <div style="display: flex; align-items: center;">
+                        <div class="node-type ${nodeType.color}"></div>
+                        <span>${node.title}</span>
+                    </div>
+                    <div class="node-actions">
+                        <button class="node-action-btn" onclick="editNode(${node.id})">✏️</button>
+                        <button class="node-action-btn" onclick="editEstimate(${node.id})" title="Редактировать смету">
+                            📋
+                        </button>
+                        <button class="node-action-btn" onclick="deleteNode(${node.id})">🗑️</button>
+                    </div>
+                </div>
+                <div class="node-content">
+                    ${node.fields.map(field => `
+                        <div class="node-field">
+                            <div class="field-label">${field.label}</div>
+                            <div class="field-value editable" 
+                                 data-field-id="${field.id}"
+                                 onclick="editField(${node.id}, '${field.id}')">
+                                ${field.value || 'Не указано'}
+                            </div>
+                        </div>
+                    `).join('')}
+                    
+                    ${tableHTML}
+                    
+                    ${total > 0 ? `
+                        <div class="estimate-summary">
+                            <div class="summary-row">
+                                <span>Итого:</span>
+                                <span><strong>${formatCurrency(total)}</strong></span>
+                            </div>
+                            ${node.estimateItems.length > 0 ? `
+                                <div class="summary-row">
+                                    <span>Позиций:</span>
+                                    <span>${node.estimateItems.length}</span>
+                                </div>
+                            ` : ''}
+                        </div>
+                    ` : ''}
+                    
+                    ${(!node.estimateItems || node.estimateItems.length === 0) ? `
+                        <div style="text-align: center; padding: var(--space-lg); color: var(--text-secondary);">
+                            Нет данных. Нажмите 📋 для добавления позиций.
+                        </div>
+                    ` : ''}
+                </div>
+                <div class="node-ports"></div>
+            `;
+        }
+
+        function formatCurrency(value) {
+            if (typeof value !== 'number') return value;
+            return new Intl.NumberFormat('ru-RU', {
+                style: 'currency',
+                currency: 'RUB',
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 0
+            }).format(value).replace('₽', 'руб');
+        }
+
+        function createConnection(config) {
+            const connection = {
+                id: config.id,
+                from: config.from,
+                to: config.to
+            };
+
+            state.connections.push(connection);
+            renderConnection(connection);
+            return connection;
+        }
+
+        function renderConnection(connection) {
+            const connectionsLayer = document.getElementById('connectionsLayer');
+            const fromNode = state.nodes.find(n => n.id === connection.from.nodeId);
+            const toNode = state.nodes.find(n => n.id === connection.to.nodeId);
+
+            if (!fromNode || !toNode) return;
+
+            // Проверяем, не находятся ли узлы в свернутых группах
+            const fromGroup = fromNode.groupId ? state.groups.find(g => g.id === fromNode.groupId) : null;
+            const toGroup = toNode.groupId ? state.groups.find(g => g.id === toNode.groupId) : null;
+
+            // Если хотя бы один узел находится в свернутой группе - не отображаем соединение
+            if ((fromGroup && fromGroup.collapsed) || (toGroup && toGroup.collapsed)) {
+                const pathId = `connection-${connection.id}`;
+                const pathElement = document.getElementById(pathId);
+                if (pathElement) {
+                    pathElement.style.display = 'none';
+                }
+                return;
+            } else {
+                const pathId = `connection-${connection.id}`;
+                const pathElement = document.getElementById(pathId);
+                if (pathElement) {
+                    pathElement.style.display = 'block';
+                }
+            }
+
+            const fromPort = fromNode.ports.find(p => p.id === connection.from.portId);
+            const toPort = toNode.ports.find(p => p.id === connection.to.portId);
+
+            if (!fromPort || !toPort) return;
+
+            // Получаем реальные DOM-элементы узлов для точного расчета координат
+            const fromNodeElement = document.querySelector(`[data-node-id="${fromNode.id}"]`);
+            const toNodeElement = document.querySelector(`[data-node-id="${toNode.id}"]`);
+
+            if (!fromNodeElement || !toNodeElement) return;
+
+            // Получаем bounding rect узлов с учетом трансформации
+            const fromRect = fromNodeElement.getBoundingClientRect();
+            const toRect = toNodeElement.getBoundingClientRect();
+
+            // Вычисляем координаты портов на основе их позиции
+            // Input порты находятся на левой стороне, output - на правой
+            // Оба порта находятся по центру по вертикали
+            const workspaceRect = document.getElementById('workspace').getBoundingClientRect();
+
+            const fromPortX = fromPort.type === 'output' ? fromRect.right : fromRect.left;
+            const fromPortY = fromRect.top + fromRect.height / 2;
+
+            const toPortX = toPort.type === 'input' ? toRect.left : toRect.right;
+            const toPortY = toRect.top + toRect.height / 2;
+
+            // Преобразуем координаты относительно рабочей области
+            const x1 = fromPortX - workspaceRect.left;
+            const y1 = fromPortY - workspaceRect.top;
+            const x2 = toPortX - workspaceRect.left;
+            const y2 = toPortY - workspaceRect.top;
+
+            // Определяем тип соединения
+            let d;
+
+            // Вычисляем расстояние между узлами
+            const distance = Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2));
+
+            // Если узлы на одной высоте и близко, используем прямую линию
+            if (Math.abs(y1 - y2) < 10 && distance < 300) {
+                // Прямая линия
+                d = `M ${x1} ${y1} L ${x2} ${y2}`;
+            } else {
+                // Кривая Безье с контрольными точками
+                // Смещение по X для контрольных точек
+                const offsetX = Math.min(100, distance * 0.3);
+                const cp1x = fromPort.type === 'output' ? x1 + offsetX : x1 - offsetX;
+                const cp1y = y1;
+                const cp2x = toPort.type === 'input' ? x2 - offsetX : x2 + offsetX;
+                const cp2y = y2;
+                d = `M ${x1} ${y1} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${x2} ${y2}`;
+            }
+
+            const pathId = `connection-${connection.id}`;
+            let pathElement = document.getElementById(pathId);
+
+            if (!pathElement) {
+                pathElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                pathElement.id = pathId;
+                pathElement.classList.add('connection');
+                pathElement.dataset.connectionId = connection.id;
+                connectionsLayer.appendChild(pathElement);
+
+                pathElement.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    selectConnection(connection.id);
+                });
+
+                pathElement.addEventListener('contextmenu', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    selectConnection(connection.id);
+                    showContextMenu(e.clientX, e.clientY, 'connection', connection.id);
+                });
+            }
+
+            pathElement.setAttribute('d', d);
+
+            // Обновляем класс выделения
+            if (connection.id === state.selectedConnection) {
+                pathElement.classList.add('selected');
+            } else {
+                pathElement.classList.remove('selected');
+            }
+        }
+
+        function updateAllConnections() {
+            state.connections.forEach(conn => renderConnection(conn));
+        }
+
+        function updateConnectionsForNode(nodeId) {
+            state.connections.forEach(conn => {
+                if (conn.from.nodeId === nodeId || conn.to.nodeId === nodeId) {
+                    renderConnection(conn);
+                }
+            });
+        }
+
+        // ===================== ФУНКЦИИ ДЛЯ РАБОТЫ С ГРУППАМИ (ПАПКАМИ) =====================
+
+        function createGroup(config) {
+            const group = {
+                id: config.id,
+                name: config.name,
+                nodes: config.nodes || [],
+                x: config.x || 100,
+                y: config.y || 100,
+                width: config.width || 300,
+                height: config.height || 200,
+                collapsed: config.collapsed || false,
+                organized: false
+            };
+
+            state.groups.push(group);
+
+            // Обновляем узлы, добавляя им ссылку на группу
+            group.nodes.forEach(nodeId => {
+                const node = state.nodes.find(n => n.id === nodeId);
+                if (node) {
+                    node.groupId = group.id;
+                    renderNode(node);
+                }
+            });
+
+            // Если группа создается свернутой - скрываем узлы
+            if (group.collapsed) {
+                group.nodes.forEach(nodeId => {
+                    const node = state.nodes.find(n => n.id === nodeId);
+                    if (node) {
+                        const nodeElement = document.querySelector(`[data-node-id="${nodeId}"]`);
+                        if (nodeElement) {
+                            nodeElement.style.display = 'none';
+                        }
+                    }
+                });
+            }
+
+            renderGroup(group);
+
+            return group;
+        }
+
+        function renderGroup(group) {
+            const nodesContainer = document.getElementById('nodesContainer');
+            const groupId = `group-${group.id}`;
+            let groupElement = document.getElementById(groupId);
+
+            if (!groupElement) {
+                groupElement = document.createElement('div');
+                groupElement.id = groupId;
+                groupElement.className = `node-group ${group.collapsed ? 'collapsed' : ''}`;
+                groupElement.dataset.groupId = group.id;
+                nodesContainer.appendChild(groupElement);
+
+                // Обработчик для перемещения группы
+                setupGroupEvents(groupElement, group);
+            }
+
+            groupElement.style.left = `${group.x}px`;
+            groupElement.style.top = `${group.y}px`;
+
+            if (group.collapsed) {
+                // В свернутом состоянии - маленький прямоугольник как папка
+                groupElement.style.width = '180px';
+                groupElement.style.height = '80px';
+                groupElement.style.background = 'rgba(139, 92, 246, 0.15)';
+                groupElement.style.border = '2px solid var(--node-type-group)';
+                groupElement.style.borderRadius = '8px';
+                groupElement.style.cursor = 'move';
+
+                // Добавляем иконку папки
+                groupElement.innerHTML = `
+                    <div class="group-header" style="height: 100%; display: flex; flex-direction: column; justify-content: center;">
+                        <div style="display: flex; align-items: center; margin-bottom: 4px;">
+                            <span class="group-toggle-btn">${group.collapsed ? '📁' : '📂'}</span>
+                            <span style="flex: 1; font-size: 13px; text-align: center;">${group.name}</span>
+                        </div>
+                        <div style="font-size: 11px; color: rgba(255,255,255,0.7); text-align: center;">
+                            Узлов: ${group.nodes.length}
+                        </div>
+                    </div>
+                `;
+
+                // Обработчик двойного клика для открытия/закрытия
+                groupElement.addEventListener('dblclick', (e) => {
+                    e.stopPropagation();
+                    toggleGroupCollapse(group.id, e);
+                });
+
+            } else {
+                // В развернутом состоянии - контейнер с узлами
+                groupElement.style.width = `${group.width}px`;
+                groupElement.style.height = `${group.height}px`;
+                groupElement.style.background = 'rgba(139, 92, 246, 0.05)';
+                groupElement.style.border = '2px solid var(--node-type-group)';
+                groupElement.style.borderRadius = '8px';
+                groupElement.style.cursor = 'move';
+
+                // Заголовок с кнопкой закрытия
+                groupElement.innerHTML = `
+                    <div class="group-header" style="position: absolute; top: -30px; left: 0; width: 100%;">
+                        <span class="group-toggle-btn" onclick="toggleGroupCollapse(${group.id}, event)">📂</span>
+                        <span style="flex: 1; font-size: 13px; font-weight: bold; text-align: center;">${group.name}</span>
+                        <span class="group-node-count">${group.nodes.length} узлов</span>
+                    </div>
+                    <div style="position: absolute; top: 8px; right: 8px; display: flex; gap: 4px;">
+                        <button class="node-action-btn" onclick="organizeNodesInGroup(${group.id})" title="Упорядочить узлы">
+                            🔄
+                        </button>
+                        <button class="node-action-btn" onclick="addNodeToGroup(${group.id})" title="Добавить узел">
+                            ➕
+                        </button>
+                    </div>
+                `;
+            }
+        }
+
+        function setupGroupEvents(groupElement, group) {
+            let startX, startY, initialX, initialY, isMovingGroup = false;
+            let nodeInitialPositions = []; // Массив для хранения начальных позиций узлов
+
+            // Перемещение группы
+            groupElement.addEventListener('mousedown', (e) => {
+                if (e.button === 0 && !e.target.classList.contains('group-toggle-btn') && !e.target.classList.contains('node-action-btn')) {
+                    e.stopPropagation();
+
+                    startX = e.clientX;
+                    startY = e.clientY;
+                    initialX = group.x;
+                    initialY = group.y;
+
+                    // Сохраняем начальные позиции всех узлов в группе
+                    nodeInitialPositions = [];
+                    group.nodes.forEach(nodeId => {
+                        const node = state.nodes.find(n => n.id === nodeId);
+                        if (node) {
+                            nodeInitialPositions.push({
+                                nodeId: node.id,
+                                x: node.x,
+                                y: node.y
+                            });
+                        }
+                    });
+
+                    isMovingGroup = true;
+
+                    const onMouseMove = (moveEvent) => {
+                        if (isMovingGroup) {
+                            const dx = (moveEvent.clientX - startX) / state.scale;
+                            const dy = (moveEvent.clientY - startY) / state.scale;
+
+                            // Обновляем позицию группы
+                            group.x = initialX + dx;
+                            group.y = initialY + dy;
+
+                            groupElement.style.left = `${group.x}px`;
+                            groupElement.style.top = `${group.y}px`;
+
+                            // Перемещаем все узлы внутри группы используя сохраненные позиции
+                            group.nodes.forEach((nodeId, index) => {
+                                const node = state.nodes.find(n => n.id === nodeId);
+                                if (node && nodeInitialPositions[index]) {
+                                    // Используем сохраненные начальные позиции + смещение
+                                    node.x = nodeInitialPositions[index].x + dx;
+                                    node.y = nodeInitialPositions[index].y + dy;
+                                    renderNode(node);
+                                }
+                            });
+
+                            updateConnectionsForGroup(group.id);
+                        }
+                    };
+
+                    const onMouseUp = () => {
+                        isMovingGroup = false;
+                        nodeInitialPositions = []; // Очищаем массив позиций
+                        document.removeEventListener('mousemove', onMouseMove);
+                        document.removeEventListener('mouseup', onMouseUp);
+                    };
+
+                    document.addEventListener('mousemove', onMouseMove);
+                    document.addEventListener('mouseup', onMouseUp);
+                }
+            });
+
+            // Контекстное меню для группы
+            groupElement.addEventListener('contextmenu', (e) => {
+                if (!e.target.classList.contains('group-toggle-btn') && !e.target.classList.contains('node-action-btn')) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showContextMenu(e.clientX, e.clientY, 'group', group.id);
+                }
+            });
+        }
+
+        function toggleGroupCollapse(groupId, event) {
+            if (event) event.stopPropagation();
+
+            const group = state.groups.find(g => g.id === groupId);
+            if (!group) return;
+
+            group.collapsed = !group.collapsed;
+
+            if (group.collapsed) {
+                // Сворачиваем группу - скрываем узлы внутри
+                group.nodes.forEach(nodeId => {
+                    const node = state.nodes.find(n => n.id === nodeId);
+                    if (node) {
+                        const nodeElement = document.querySelector(`[data-node-id="${nodeId}"]`);
+                        if (nodeElement) {
+                            nodeElement.style.display = 'none';
+                        }
+                    }
+                });
+
+                // Сохраняем позиции для последующего восстановления
+                if (!group.savedPositions) {
+                    group.savedPositions = {};
+                    group.nodes.forEach(nodeId => {
+                        const node = state.nodes.find(n => n.id === nodeId);
+                        if (node) {
+                            group.savedPositions[nodeId] = { x: node.x, y: node.y };
+                        }
+                    });
+                }
+
+                // Скрываем соединения, связанные с узлами группы
+                state.connections.forEach(conn => {
+                    const fromNode = state.nodes.find(n => n.id === conn.from.nodeId);
+                    const toNode = state.nodes.find(n => n.id === conn.to.nodeId);
+
+                    if ((fromNode && fromNode.groupId === groupId) ||
+                        (toNode && toNode.groupId === groupId)) {
+                        const path = document.getElementById(`connection-${conn.id}`);
+                        if (path) {
+                            path.style.display = 'none';
+                        }
+                    }
+                });
+
+            } else {
+                // Разворачиваем группу - показываем узлы
+                group.nodes.forEach(nodeId => {
+                    const node = state.nodes.find(n => n.id === nodeId);
+                    if (node) {
+                        const nodeElement = document.querySelector(`[data-node-id="${nodeId}"]`);
+                        if (nodeElement) {
+                            nodeElement.style.display = 'flex';
+                        }
+                    }
+                });
+
+                // Восстанавливаем соединения
+                state.connections.forEach(conn => {
+                    const path = document.getElementById(`connection-${conn.id}`);
+                    if (path) {
+                        path.style.display = 'block';
+                    }
+                });
+
+                // Автоматически организуем узлы при первом открытии
+                if (!group.organized) {
+                    organizeNodesInGroup(group.id);
+                    group.organized = true;
+                }
+            }
+
+            renderGroup(group);
+            updateAllConnections();
+            updateCounters();
+
+            showToast(`Группа "${group.name}" ${group.collapsed ? 'свернута' : 'развернута'}`);
+        }
+
+        function organizeNodesInGroup(groupId) {
+            const group = state.groups.find(g => g.id === groupId);
+            if (!group || group.collapsed) return;
+
+            // Используем текущую позицию группы как отправную точку
+            const startX = group.x + 40;
+            const startY = group.y + 60;
+            const nodeWidth = 200;
+            const nodeHeight = 150;
+            const padding = 20;
+
+            // Располагаем узлы вертикально внутри группы
+            group.nodes.forEach((nodeId, index) => {
+                const node = state.nodes.find(n => n.id === nodeId);
+                if (node) {
+                    node.x = startX;
+                    node.y = startY + (index * (nodeHeight + padding));
+                    renderNode(node);
+                }
+            });
+
+            // НЕ обновляем позицию группы, только ее размер
+            const nodesInGroup = state.nodes.filter(n => group.nodes.includes(n.id));
+            if (nodesInGroup.length > 0) {
+                // Находим новые границы узлов
+                const minX = Math.min(...nodesInGroup.map(n => n.x)) - 20;
+                const minY = Math.min(...nodesInGroup.map(n => n.y)) - 20;
+                const maxX = Math.max(...nodesInGroup.map(n => n.x + n.width)) + 20;
+                const maxY = Math.max(...nodesInGroup.map(n => n.y + n.height)) + 20;
+
+                // Обновляем только размер группы, не позицию
+                group.width = maxX - minX;
+                group.height = maxY - minY;
+            }
+
+            renderGroup(group);
+        }
+
+        function addNodeToGroup(groupId) {
+            const group = state.groups.find(g => g.id === groupId);
+            if (!group) return;
+
+            // Создаем новый узел операции по умолчанию
+            const newNode = createNode({
+                id: state.nextNodeId++,
+                type: 'operation',
+                x: group.x + 40,
+                y: group.y + 60 + (group.nodes.length * 180),
+                title: 'Новая операция'
+            });
+
+            // Добавляем узел в группу
+            newNode.groupId = groupId;
+            group.nodes.push(newNode.id);
+
+            // Обновляем отображение
+            renderNode(newNode);
+            renderGroup(group);
+            updateCounters();
+
+            showToast(`Узел добавлен в группу "${group.name}"`);
+        }
+
+        function breakGroupConnections(groupId) {
+            // Эта функция больше не разрывает соединения, а только скрывает их
+            const group = state.groups.find(g => g.id === groupId);
+            if (!group) return;
+        }
+
+        function updateConnectionsForGroup(groupId) {
+            state.connections.forEach(conn => {
+                const fromNode = state.nodes.find(n => n.id === conn.from.nodeId);
+                const toNode = state.nodes.find(n => n.id === conn.to.nodeId);
+
+                if ((fromNode && fromNode.groupId === groupId) || (toNode && toNode.groupId === groupId)) {
+                    renderConnection(conn);
+                }
+            });
+        }
+
+        // ===================== ФУНКЦИИ ДЛЯ УДАЛЕНИЯ СОЕДИНЕНИЙ =====================
+
+        function selectConnection(connectionId) {
+            // Снимаем выделение с узлов
+            clearSelection();
+
+            // Снимаем выделение с предыдущего соединения
+            if (state.selectedConnection) {
+                const prevPath = document.getElementById(`connection-${state.selectedConnection}`);
+                if (prevPath) {
+                    prevPath.classList.remove('selected');
+                }
+            }
+
+            // Выделяем новое соединение
+            state.selectedConnection = connectionId;
+            const path = document.getElementById(`connection-${connectionId}`);
+            if (path) {
+                path.classList.add('selected');
+            }
+        }
+
+        function deleteConnection(connectionId) {
+            if (!confirm('Удалить это соединение?')) return;
+
+            // Находим соединение
+            const connectionIndex = state.connections.findIndex(c => c.id === connectionId);
+            if (connectionIndex === -1) return;
+
+            // Удаляем из массива
+            state.connections.splice(connectionIndex, 1);
+
+            // Удаляем из DOM
+            const path = document.getElementById(`connection-${connectionId}`);
+            if (path) {
+                path.remove();
+            }
+
+            // Сбрасываем выделение
+            state.selectedConnection = null;
+
+            // Обновляем счетчик
+            updateCounters();
+
+            showToast('Соединение удалено');
+        }
+
+        function deleteSelectedConnection() {
+            if (state.selectedConnection) {
+                deleteConnection(state.selectedConnection);
+            }
+        }
+
+        // ===================== КОНТЕКСТНОЕ МЕНЮ =====================
+
+        function setupContextMenu() {
+            const contextMenu = document.getElementById('contextMenu');
+
+            // Обработчики для пунктов меню
+            contextMenu.querySelectorAll('.context-menu-item').forEach(item => {
+                item.addEventListener('click', function () {
+                    const action = this.dataset.action;
+                    handleContextMenuAction(action);
+                    hideContextMenu();
+                });
+            });
+
+            // Закрытие контекстного меню при клике вне его
+            document.addEventListener('click', function (e) {
+                if (!contextMenu.contains(e.target)) {
+                    hideContextMenu();
+                }
+            });
+
+            // Закрытие контекстного меню при нажатии Esc
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') {
+                    hideContextMenu();
+                }
+            });
+        }
+
+        function showContextMenu(x, y, type = 'workspace', targetId = null) {
+            const contextMenu = document.getElementById('contextMenu');
+
+            // Сохраняем тип и ID цели
+            state.contextMenuType = type;
+            state.contextMenuTargetId = targetId;
+
+            // Показываем/скрываем пункты меню в зависимости от типа
+            const connectionDivider = document.getElementById('connectionMenuDivider');
+            const connectionItem = document.getElementById('connectionMenuItem');
+
+            if (type === 'connection') {
+                connectionDivider.style.display = 'block';
+                connectionItem.style.display = 'flex';
+
+                // Скрываем пункты, которые не относятся к соединениям
+                contextMenu.querySelectorAll('.context-menu-item:not([data-action="deleteConnection"])').forEach(item => {
+                    item.style.display = 'none';
+                });
+                contextMenu.querySelectorAll('.context-menu-divider:not(#connectionMenuDivider)').forEach(div => {
+                    div.style.display = 'none';
+                });
+            } else if (type === 'group') {
+                // Для групп показываем специальные пункты
+                connectionDivider.style.display = 'none';
+                connectionItem.style.display = 'none';
+
+                // Показываем только релевантные пункты для групп
+                contextMenu.querySelectorAll('.context-menu-item').forEach(item => {
+                    const action = item.dataset.action;
+                    if (['edit', 'delete', 'ungroup', 'toggleGroup'].includes(action)) {
+                        item.style.display = 'flex';
+                    } else {
+                        item.style.display = 'none';
+                    }
+                });
+
+                contextMenu.querySelectorAll('.context-menu-divider').forEach(div => {
+                    div.style.display = 'none';
+                });
+
+                // Добавляем разделитель после основных пунктов
+                const groupDivider = document.createElement('div');
+                groupDivider.className = 'context-menu-divider';
+                contextMenu.appendChild(groupDivider);
+            } else {
+                connectionDivider.style.display = 'none';
+                connectionItem.style.display = 'none';
+
+                // Показываем все пункты
+                contextMenu.querySelectorAll('.context-menu-item').forEach(item => {
+                    item.style.display = 'flex';
+                });
+                contextMenu.querySelectorAll('.context-menu-divider').forEach(div => {
+                    div.style.display = 'block';
+                });
+            }
+
+            // Позиционируем меню
+            contextMenu.style.display = 'block';
+            contextMenu.style.left = `${x}px`;
+            contextMenu.style.top = `${y}px`;
+
+            // Проверяем, чтобы меню не выходило за границы экрана
+            const rect = contextMenu.getBoundingClientRect();
+            if (rect.right > window.innerWidth) {
+                contextMenu.style.left = `${window.innerWidth - rect.width}px`;
+            }
+            if (rect.bottom > window.innerHeight) {
+                contextMenu.style.top = `${window.innerHeight - rect.height}px`;
+            }
+        }
+
+        function hideContextMenu() {
+            const contextMenu = document.getElementById('contextMenu');
+            contextMenu.style.display = 'none';
+        }
+
+        function handleContextMenuAction(action) {
+            switch (action) {
+                case 'edit':
+                    if (state.contextMenuType === 'node' && state.contextMenuTargetId) {
+                        editNode(state.contextMenuTargetId);
+                    } else if (state.contextMenuType === 'group' && state.contextMenuTargetId) {
+                        editGroup(state.contextMenuTargetId);
+                    }
+                    break;
+
+                case 'delete':
+                    if (state.contextMenuType === 'node' && state.contextMenuTargetId) {
+                        deleteNode(state.contextMenuTargetId);
+                    } else if (state.contextMenuType === 'group' && state.contextMenuTargetId) {
+                        deleteGroup(state.contextMenuTargetId);
+                    }
+                    break;
+
+                case 'deleteConnection':
+                    if (state.contextMenuType === 'connection' && state.contextMenuTargetId) {
+                        deleteConnection(state.contextMenuTargetId);
+                    }
+                    break;
+
+                case 'group':
+                    // Реализация создания группы из выбранных узлов
+                    createGroupFromSelection();
+                    break;
+
+                case 'ungroup':
+                    if (state.contextMenuType === 'group' && state.contextMenuTargetId) {
+                        ungroup(state.contextMenuTargetId);
+                    }
+                    break;
+
+                case 'toggleGroup':
+                    if (state.contextMenuType === 'group' && state.contextMenuTargetId) {
+                        toggleGroupCollapse(state.contextMenuTargetId);
+                    }
+                    break;
+
+                case 'copy':
+                    // Реализация копирования
+                    break;
+
+                case 'paste':
+                    // Реализация вставки
+                    break;
+            }
+        }
+
+        function editGroup(groupId) {
+            const group = state.groups.find(g => g.id === groupId);
+            if (!group) return;
+
+            const newName = prompt('Введите новое название группы:', group.name);
+            if (newName !== null) {
+                group.name = newName;
+                renderGroup(group);
+            }
+        }
+
+        function deleteGroup(groupId) {
+            if (!confirm('Удалить эту группу? Узлы внутри группы останутся.')) return;
+
+            const group = state.groups.find(g => g.id === groupId);
+            if (!group) return;
+
+            // Удаляем ссылки на группу у узлов
+            group.nodes.forEach(nodeId => {
+                const node = state.nodes.find(n => n.id === nodeId);
+                if (node) {
+                    node.groupId = null;
+                    renderNode(node);
+                }
+            });
+
+            // Удаляем группу
+            state.groups = state.groups.filter(g => g.id !== groupId);
+
+            const groupElement = document.getElementById(`group-${groupId}`);
+            if (groupElement) {
+                groupElement.remove();
+            }
+
+            updateCounters();
+            showToast('Группа удалена');
+        }
+
+        function createGroupFromSelection() {
+            if (state.selectedNodes.length < 2) {
+                showToast('Выберите хотя бы 2 узла для создания группы', 'warning');
+                return;
+            }
+
+            const nodeIds = state.selectedNodes.map(node => node.id);
+            const minX = Math.min(...state.selectedNodes.map(n => n.x));
+            const minY = Math.min(...state.selectedNodes.map(n => n.y));
+            const maxX = Math.max(...state.selectedNodes.map(n => n.x + n.width));
+            const maxY = Math.max(...state.selectedNodes.map(n => n.y + n.height));
+
+            createGroup({
+                id: state.nextGroupId++,
+                name: `Группа ${state.groups.length + 1}`,
+                nodes: nodeIds,
+                x: minX - 20,
+                y: minY - 20,
+                width: (maxX - minX) + 40,
+                height: (maxY - minY) + 40,
+                collapsed: true // Свернута по умолчанию
+            });
+
+            updateCounters();
+            showToast(`Создана группа из ${nodeIds.length} узлов`);
+        }
+
+        function ungroup(groupId) {
+            const group = state.groups.find(g => g.id === groupId);
+            if (!group) return;
+
+            // Удаляем ссылки на группу у узлов
+            group.nodes.forEach(nodeId => {
+                const node = state.nodes.find(n => n.id === nodeId);
+                if (node) {
+                    node.groupId = null;
+                    renderNode(node);
+                }
+            });
+
+            // Удаляем группу
+            state.groups = state.groups.filter(g => g.id !== groupId);
+
+            const groupElement = document.getElementById(`group-${groupId}`);
+            if (groupElement) {
+                groupElement.remove();
+            }
+
+            updateCounters();
+            showToast('Группа разгруппирована');
+        }
+
+        // ===================== КЛАВИАТУРНЫЕ СОЧЕТАНИЯ =====================
+
+        function setupKeyboardShortcuts() {
+            document.addEventListener('keydown', function (e) {
+                // Удаление выбранного соединения клавишей Delete
+                if (e.key === 'Delete' || e.key === 'Del') {
+                    if (state.selectedConnection) {
+                        deleteSelectedConnection();
+                        e.preventDefault();
+                    } else if (state.selectedNodes.length > 0) {
+                        // Удаление выбранных узлов (уже есть в коде)
+                        state.selectedNodes.forEach(node => {
+                            deleteNode(node.id);
+                        });
+                        e.preventDefault();
+                    }
+                }
+
+                // Сворачивание/разворачивание группы по Ctrl+Space
+                if (e.key === ' ' && e.ctrlKey && state.contextMenuType === 'group' && state.contextMenuTargetId) {
+                    toggleGroupCollapse(state.contextMenuTargetId);
+                    e.preventDefault();
+                }
+            });
+        }
+
+        // ===================== ОСТАЛЬНЫЕ ФУНКЦИИ =====================
+
+        function setupNodeEvents(nodeElement, node) {
+            let startX, startY, initialX, initialY;
+
+            nodeElement.addEventListener('mousedown', (e) => {
+                if (e.button === 0) {
+                    e.stopPropagation();
+
+                    if (e.target.classList.contains('port')) {
+                        startConnection(e.target);
+                        return;
+                    }
+
+                    startX = e.clientX;
+                    startY = e.clientY;
+                    initialX = node.x;
+                    initialY = node.y;
+
+                    state.isDragging = true;
+
+                    if (!e.ctrlKey && !node.selected) clearSelection();
+                    selectNode(node.id, true);
+
+                    const onMouseMove = (moveEvent) => {
+                        if (state.isDragging) {
+                            const dx = (moveEvent.clientX - startX) / state.scale;
+                            const dy = (moveEvent.clientY - startY) / state.scale;
+
+                            node.x = initialX + dx;
+                            node.y = initialY + dy;
+
+                            nodeElement.style.left = `${node.x}px`;
+                            nodeElement.style.top = `${node.y}px`;
+
+                            updateConnectionsForNode(node.id);
+                        }
+                    };
+
+                    const onMouseUp = () => {
+                        state.isDragging = false;
+                        document.removeEventListener('mousemove', onMouseMove);
+                        document.removeEventListener('mouseup', onMouseUp);
+                    };
+
+                    document.addEventListener('mousemove', onMouseMove);
+                    document.addEventListener('mouseup', onMouseUp);
+                }
+            });
+
+            // Контекстное меню для узлов
+            nodeElement.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                selectNode(node.id, false);
+                showContextMenu(e.clientX, e.clientY, 'node', node.id);
+            });
+        }
+
+        function startConnection(portElement) {
+            const nodeId = parseInt(portElement.dataset.nodeId);
+            const portId = portElement.dataset.portId;
+
+            state.isConnecting = true;
+            state.connectionStart = { nodeId, portId };
+            document.body.classList.add('connecting');
+
+            const onMouseMove = (e) => drawTempConnection(e.clientX, e.clientY);
+            const onMouseUp = (e) => {
+                document.body.classList.remove('connecting');
+
+                const target = e.target;
+                if (target.classList.contains('port') && target !== portElement) {
+                    const endNodeId = parseInt(target.dataset.nodeId);
+                    const endPortId = target.dataset.portId;
+
+                    // Проверяем, не находятся ли узлы в свернутых группах
+                    const startNode = state.nodes.find(n => n.id === state.connectionStart.nodeId);
+                    const endNode = state.nodes.find(n => n.id === endNodeId);
+
+                    const startGroup = startNode && startNode.groupId ? state.groups.find(g => g.id === startNode.groupId) : null;
+                    const endGroup = endNode && endNode.groupId ? state.groups.find(g => g.id === endNode.groupId) : null;
+
+                    if ((startGroup && startGroup.collapsed) || (endGroup && endGroup.collapsed)) {
+                        showToast('Нельзя соединять узлы в свернутых группах', 'warning');
+                    } else {
+                        createConnection({
+                            id: state.nextConnectionId++,
+                            from: state.connectionStart,
+                            to: { nodeId: endNodeId, portId: endPortId }
+                        });
+
+                        updateCounters();
+                    }
+                }
+
+                clearTempConnection();
+                state.isConnecting = false;
+                state.connectionStart = null;
+
+                document.removeEventListener('mousemove', onMouseMove);
+                document.removeEventListener('mouseup', onMouseUp);
+            };
+
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+        }
+
+        function drawTempConnection(x, y) {
+            const connectionsLayer = document.getElementById('connectionsLayer');
+            clearTempConnection();
+
+            const startNode = state.nodes.find(n => n.id === state.connectionStart.nodeId);
+            const startPort = startNode.ports.find(p => p.id === state.connectionStart.portId);
+
+            if (!startNode || !startPort) return;
+
+            // Получаем реальный DOM-элемент узла
+            const startNodeElement = document.querySelector(`[data-node-id="${startNode.id}"]`);
+            if (!startNodeElement) return;
+
+            // Получаем bounding rect узла
+            const startRect = startNodeElement.getBoundingClientRect();
+            const workspaceRect = document.getElementById('workspace').getBoundingClientRect();
+
+            // Вычисляем координаты начального порта
+            const startPortX = startPort.type === 'output' ? startRect.right : startRect.left;
+            const startPortY = startRect.top + startRect.height / 2;
+
+            const x1 = startPortX - workspaceRect.left;
+            const y1 = startPortY - workspaceRect.top;
+
+            const x2 = x - workspaceRect.left;
+            const y2 = y - workspaceRect.top;
+
+            const tempPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            tempPath.id = 'temp-connection';
+            tempPath.classList.add('connection');
+            tempPath.style.strokeDasharray = '5,5';
+
+            const distance = Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2));
+
+            // Определяем тип временного соединения
+            let d;
+
+            if (Math.abs(y2 - y1) < 10 && distance < 300) {
+                // Прямая линия
+                d = `M ${x1} ${y1} L ${x2} ${y2}`;
+            } else {
+                // Кривая Безье с контрольными точками
+                const offsetX = Math.min(100, distance * 0.3);
+                const cp1x = startPort.type === 'output' ? x1 + offsetX : x1 - offsetX;
+                const cp1y = y1;
+                const cp2x = x2 - (startPort.type === 'output' ? offsetX : -offsetX);
+                const cp2y = y2;
+                d = `M ${x1} ${y1} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${x2} ${y2}`;
+            }
+
+            tempPath.setAttribute('d', d);
+            connectionsLayer.appendChild(tempPath);
+        }
+
+        function clearTempConnection() {
+            const tempPath = document.getElementById('temp-connection');
+            if (tempPath) tempPath.remove();
+        }
+
+        function setupNodePalette() {
+            const palette = document.getElementById('nodePalette');
+            const nodeTypes = palette.querySelectorAll('.palette-node-type');
+
+            nodeTypes.forEach(typeElement => {
+                typeElement.addEventListener('mousedown', (e) => {
+                    if (e.button === 0) {
+                        const type = typeElement.dataset.type;
+                        startDraggingNewNode(type, e.clientX, e.clientY);
+                    }
+                });
+            });
+        }
+
+        function startDraggingNewNode(type, clientX, clientY) {
+            const workspace = document.getElementById('workspace');
+            const rect = workspace.getBoundingClientRect();
+
+            const x = (clientX - rect.left - state.offset.x) / state.scale;
+            const y = (clientY - rect.top - state.offset.y) / state.scale;
+
+            // Если тип "group" - создаем папку-группу, а не карточку
+            if (type === 'group') {
+                const group = createGroup({
+                    id: state.nextGroupId++,
+                    name: 'Новая группа',
+                    nodes: [],
+                    x: x - 90,
+                    y: y - 40,
+                    width: 180,
+                    height: 80,
+                    collapsed: true // Свернута как папка по умолчанию
+                });
+
+                // После создания группы даем возможность сразу ее перемещать
+                const groupElement = document.getElementById(`group-${group.id}`);
+                if (groupElement) {
+                    const event = new MouseEvent('mousedown', {
+                        clientX: clientX,
+                        clientY: clientY,
+                        button: 0,
+                        bubbles: true
+                    });
+                    groupElement.dispatchEvent(event);
+                }
+
+            } else {
+                // Для остальных типов создаем обычные узлы
+                const newNode = createNode({
+                    id: state.nextNodeId++,
+                    type: type,
+                    x: x - (type === 'estimate' ? 200 : 100),
+                    y: y - 75
+                });
+
+                const nodeElement = document.querySelector(`[data-node-id="${newNode.id}"]`);
+                if (nodeElement) {
+                    const event = new MouseEvent('mousedown', {
+                        clientX: clientX,
+                        clientY: clientY,
+                        button: 0,
+                        bubbles: true
+                    });
+                    nodeElement.dispatchEvent(event);
+                }
+            }
+
+            updateCounters();
+        }
+
+        // ===================== ИМПОРТ ИЗ EXCEL (ОПТИМИЗИРОВАНО ДЛЯ СМЕТ) =====================
+
+        function setupExcelImport() {
+            const fileInput = document.getElementById('excelFileInput');
+
+            fileInput.addEventListener('change', function (e) {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                document.getElementById('fileName').textContent = `Выбран файл: ${file.name}`;
+                document.getElementById('btnConfirmImport').disabled = false;
+
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        state.importData = workbook;
+                    } catch (error) {
+                        console.error('Ошибка чтения файла:', error);
+                        showToast('Ошибка чтения файла Excel', 'error');
+                    }
+                };
+
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        function confirmImport() {
+            if (!state.importData) {
+                showToast('Нет данных для импорта', 'error');
+                return;
+            }
+
+            if (!confirm('Импортировать данные из Excel? Существующие узлы будут сохранены.')) {
+                return;
+            }
+
+            try {
+                const workbook = state.importData;
+                const importType = document.getElementById('importType').value;
+                const groupBySections = document.getElementById('groupBySections').checked;
+
+                let importedCount = 0;
+                let currentGroup = null;
+
+                workbook.SheetNames.forEach(sheetName => {
+                    const worksheet = workbook.Sheets[sheetName];
+                    const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+
+                    if (jsonData.length === 0) return;
+
+                    // Определяем формат по заголовкам или заданному типу
+                    if (importType === 'estimate' || isEstimateFormat(jsonData)) {
+                        importedCount += importEstimateData(jsonData, sheetName, groupBySections);
+                    } else if (importType === 'operations' || isOperationsFormat(jsonData)) {
+                        importedCount += importOperationsData(jsonData, sheetName);
+                    } else {
+                        importedCount += importAutoDetectData(jsonData, sheetName);
+                    }
+                });
+
+                hideModal('importModal');
+                updateCounters();
+                showToast(`Импортировано ${importedCount} позиций из Excel`);
+
+                state.importData = null;
+                document.getElementById('excelFileInput').value = '';
+                document.getElementById('fileName').textContent = 'Файл не выбран';
+                document.getElementById('btnConfirmImport').disabled = true;
+
+            } catch (error) {
+                console.error('Ошибка импорта:', error);
+                showToast('Ошибка импорта данных', 'error');
+            }
+        }
+
+        function isEstimateFormat(data) {
+            // Проверяем, есть ли столбцы с ценами, количествами, суммами
+            const headers = data[0] || [];
+            const headerStr = headers.join(' ').toLowerCase();
+
+            return headerStr.includes('цена') ||
+                headerStr.includes('количество') ||
+                headerStr.includes('сумма') ||
+                headerStr.includes('кол-во') ||
+                headerStr.includes('позиция');
+        }
+
+        function isOperationsFormat(data) {
+            const headers = data[0] || [];
+            const headerStr = headers.join(' ').toLowerCase();
+
+            return headerStr.includes('операция') ||
+                headerStr.includes('процесс') ||
+                headerStr.includes('технология');
+        }
+
+        function importEstimateData(data, sheetName, groupBySections) {
+            let count = 0;
+            let startX = 800;
+            let currentY = 100;
+            let currentSection = null;
+            let sectionNodes = [];
+
+            for (let i = 0; i < data.length; i++) {
+                const row = data[i];
+
+                // Пропускаем пустые строки и строки только с описаниями
+                if (!row || row.length < 2) continue;
+
+                // Проверяем, является ли строка заголовком раздела (строка с текстом в первой колонке и пустыми остальными)
+                if (groupBySections && row[0] && typeof row[0] === 'string' &&
+                    row[0].trim().length > 0 &&
+                    (!row[1] || row[1] === '') &&
+                    row[0].toUpperCase() === row[0]) {
+
+                    // Если у нас уже есть предыдущая группа, создаем её
+                    if (currentSection && sectionNodes.length > 0) {
+                        createGroup({
+                            id: state.nextGroupId++,
+                            name: currentSection,
+                            nodes: sectionNodes,
+                            x: startX - 50,
+                            y: currentY - 150,
+                            width: 450,
+                            height: (sectionNodes.length * 150) + 50,
+                            collapsed: true // Группы из импорта создаются свернутыми
+                        });
+                        sectionNodes = [];
+                        currentY += 50;
+                    }
+
+                    currentSection = row[0].trim();
+                    continue;
+                }
+
+                // Пропускаем строки с итогами
+                if (row[0] && typeof row[0] === 'string' &&
+                    (row[0].toLowerCase().includes('итого') ||
+                        row[0].toLowerCase().includes('всего'))) {
+                    continue;
+                }
+
+                // Ищем столбцы с нужными данными
+                const headers = data[0] || [];
+                const nameIndex = findColumnIndex(headers, ['наименование', 'описание', 'позиция', 'название', 0]);
+                const quantityIndex = findColumnIndex(headers, ['количество', 'кол-во', 'ед.', 'ед', 1]);
+                const priceIndex = findColumnIndex(headers, ['цена', 'стоимость', 'руб', 2]);
+                const sumIndex = findColumnIndex(headers, ['сумма', 'стоимость', 'итого', 3]);
+
+                // Если это первая строка с заголовками - пропускаем
+                if (i === 0 && (headers.includes('позиция') || headers.includes('наименование'))) {
+                    continue;
+                }
+
+                // Создаем узел сметы для каждой значимой строки
+                const itemName = row[nameIndex] || `Позиция ${count + 1}`;
+                const quantity = row[quantityIndex] || '';
+                const price = row[priceIndex] || '';
+                const sum = row[sumIndex] || '';
+
+                // Проверяем, есть ли уже узел сметы для этой группы
+                let estimateNode;
+                if (!currentSection || !groupBySections) {
+                    // Создаем отдельный узел для каждой строки
+                    estimateNode = createNode({
+                        id: state.nextNodeId++,
+                        type: 'estimate',
+                        x: startX,
+                        y: currentY,
+                        title: itemName.toString().substring(0, 50)
+                    });
+
+                    estimateNode.estimateItems = [{
+                        name: itemName.toString(),
+                        quantity: quantity,
+                        price: price,
+                        sum: sum
+                    }];
+
+                    if (currentSection) {
+                        sectionNodes.push(estimateNode.id);
+                    }
+
+                    renderNode(estimateNode);
+                    currentY += 180;
+                    count++;
+                } else {
+                    // Добавляем в существующий узел группы
+                    const existingNode = state.nodes.find(n =>
+                        n.type === 'estimate' && n.title === currentSection
+                    );
+
+                    if (existingNode) {
+                        existingNode.estimateItems.push({
+                            name: itemName.toString(),
+                            quantity: quantity,
+                            price: price,
+                            sum: sum
+                        });
+                        renderNode(existingNode);
+                        count++;
+                    } else {
+                        estimateNode = createNode({
+                            id: state.nextNodeId++,
+                            type: 'estimate',
+                            x: startX,
+                            y: currentY,
+                            title: currentSection
+                        });
+
+                        estimateNode.estimateItems = [{
+                            name: itemName.toString(),
+                            quantity: quantity,
+                            price: price,
+                            sum: sum
+                        }];
+
+                        sectionNodes.push(estimateNode.id);
+                        renderNode(estimateNode);
+                        currentY += 250;
+                        count++;
+                    }
+                }
+            }
+
+            // Создаем группу для последнего раздела
+            if (groupBySections && currentSection && sectionNodes.length > 0) {
+                createGroup({
+                    id: state.nextGroupId++,
+                    name: currentSection,
+                    nodes: sectionNodes,
+                    x: startX - 50,
+                    y: currentY - 150,
+                    width: 450,
+                    height: (sectionNodes.length * 150) + 50,
+                    collapsed: true
+                });
+            }
+
+            return count;
+        }
+
+        function findColumnIndex(headers, possibleNames) {
+            for (let name of possibleNames) {
+                if (typeof name === 'number') {
+                    if (name < headers.length) return name;
+                } else {
+                    const index = headers.findIndex(h =>
+                        h && h.toString().toLowerCase().includes(name.toLowerCase())
+                    );
+                    if (index !== -1) return index;
+                }
+            }
+            return 0;
+        }
+
+        function importOperationsData(data, sheetName) {
+            let count = 0;
+            const startX = 800;
+            let currentY = 100;
+
+            for (let i = 1; i < data.length; i++) {
+                const row = data[i];
+                if (!row || row.length === 0) continue;
+
+                const node = createNode({
+                    id: state.nextNodeId++,
+                    type: 'operation',
+                    x: startX,
+                    y: currentY,
+                    title: row[0] || `Операция ${i}`
+                });
+
+                if (row[1]) node.fields[0].value = row[1]; // Название
+                if (row[2]) node.fields[1].value = row[2]; // Время
+                if (row[3]) node.fields[2].value = row[3]; // Инструмент
+                if (row[4]) node.fields[3].value = row[4]; // Станок
+
+                renderNode(node);
+                currentY += 150;
+                count++;
+            }
+
+            return count;
+        }
+
+        function importAutoDetectData(data, sheetName) {
+            return importEstimateData(data, sheetName, true);
+        }
+
+        // ===================== ОСТАЛЬНЫЕ ФУНКЦИИ =====================
+
+        function exportToExcel() {
+            try {
+                const wb = XLSX.utils.book_new();
+
+                const nodesData = state.nodes.map(node => {
+                    const row = {
+                        'ID узла': node.id,
+                        'Тип узла': node.type,
+                        'Название': node.title,
+                        'Позиция X': node.x,
+                        'Позиция Y': node.y,
+                        'ID группы': node.groupId || ''
+                    };
+
+                    if (node.type === 'estimate' && node.estimateItems) {
+                        row['Количество позиций'] = node.estimateItems.length;
+                        const total = node.estimateItems.reduce((sum, item) => {
+                            return sum + (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0);
+                        }, 0);
+                        row['Общая сумма'] = total;
+                    }
+
+                    return row;
+                });
+
+                const nodesWs = XLSX.utils.json_to_sheet(nodesData);
+                XLSX.utils.book_append_sheet(wb, nodesWs, 'Узлы');
+
+                if (state.connections.length > 0) {
+                    const connectionsData = state.connections.map(conn => ({
+                        'ID соединения': conn.id,
+                        'Из узла': conn.from.nodeId,
+                        'В узел': conn.to.nodeId
+                    }));
+
+                    const connWs = XLSX.utils.json_to_sheet(connectionsData);
+                    XLSX.utils.book_append_sheet(wb, connWs, 'Соединения');
+                }
+
+                if (state.groups.length > 0) {
+                    const groupsData = state.groups.map(group => ({
+                        'ID группы': group.id,
+                        'Название группы': group.name,
+                        'Количество узлов': group.nodes.length,
+                        'Свернута': group.collapsed ? 'Да' : 'Нет',
+                        'Позиция X': group.x,
+                        'Позиция Y': group.y
+                    }));
+
+                    const groupsWs = XLSX.utils.json_to_sheet(groupsData);
+                    XLSX.utils.book_append_sheet(wb, groupsWs, 'Группы');
+                }
+
+                const fileName = `Проект_${new Date().toISOString().slice(0, 10)}.xlsx`;
+                XLSX.writeFile(wb, fileName);
+
+                showToast('Файл Excel успешно экспортирован');
+
+            } catch (error) {
+                console.error('Ошибка при экспорте в Excel:', error);
+                showToast('Ошибка при экспорте в Excel', 'error');
+            }
+        }
+
+        function selectNode(nodeId, addToSelection = false) {
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (!node) return;
+
+            if (!addToSelection) clearSelection();
+
+            if (!node.selected) {
+                node.selected = true;
+                state.selectedNodes.push(node);
+                renderNode(node);
+            }
+        }
+
+        function clearSelection() {
+            state.selectedNodes.forEach(node => {
+                node.selected = false;
+                renderNode(node);
+            });
+            state.selectedNodes = [];
+        }
+
+        function editNode(nodeId) {
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (!node) return;
+
+            const newTitle = prompt('Введите новое название узла:', node.title);
+            if (newTitle !== null) {
+                node.title = newTitle;
+                renderNode(node);
+            }
+        }
+
+        function deleteNode(nodeId) {
+            if (!confirm('Удалить этот узел?')) return;
+
+            // Удаляем узел из группы, если он в ней
+            const node = state.nodes.find(n => n.id === nodeId);
+            if (node && node.groupId) {
+                const group = state.groups.find(g => g.id === node.groupId);
+                if (group) {
+                    group.nodes = group.nodes.filter(id => id !== nodeId);
+                    renderGroup(group);
+                }
+            }
+
+            // Удаляем все соединения, связанные с этим узлом
+            const connectionsToDelete = state.connections.filter(
+                conn => conn.from.nodeId === nodeId || conn.to.nodeId === nodeId
+            );
+
+            connectionsToDelete.forEach(conn => {
+                const path = document.getElementById(`connection-${conn.id}`);
+                if (path) path.remove();
+            });
+
+            // Обновляем массив соединений
+            state.connections = state.connections.filter(
+                conn => conn.from.nodeId !== nodeId && conn.to.nodeId !== nodeId
+            );
+
+            // Удаляем узел
+            state.nodes = state.nodes.filter(n => n.id !== nodeId);
+
+            const nodeElement = document.querySelector(`[data-node-id="${nodeId}"]`);
+            if (nodeElement) nodeElement.remove();
+
+            updateCounters();
+            updateAllConnections();
+            showToast('Узел удален');
+        }
+
+        function updateCounters() {
+            document.getElementById('nodeCount').textContent = state.nodes.length;
+            document.getElementById('connectionCount').textContent = state.connections.length;
+            document.getElementById('groupCount').textContent = state.groups.length;
+        }
+
+        function showModal(modalId) {
+            const modal = document.getElementById(modalId);
+            modal.classList.add('active');
+        }
+
+        function hideModal(modalId) {
+            const modal = document.getElementById(modalId);
+            modal.classList.remove('active');
+        }
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+
+            if (type === 'error') {
+                toast.style.borderLeftColor = '#ef4444';
+            } else if (type === 'warning') {
+                toast.style.borderLeftColor = '#f59e0b';
+            } else {
+                toast.style.borderLeftColor = '#0d9488';
+            }
+
+            toast.classList.add('show');
+
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        function setupEventListeners() {
+            document.getElementById('btnZoomIn').addEventListener('click', () => {
+                zoomWorkspace(0.1, window.innerWidth / 2, window.innerHeight / 2);
+            });
+
+            document.getElementById('btnZoomOut').addEventListener('click', () => {
+                zoomWorkspace(-0.1, window.innerWidth / 2, window.innerHeight / 2);
+            });
+
+            document.getElementById('btnResetView').addEventListener('click', resetView);
+            document.getElementById('btnImportExcel').addEventListener('click', () => {
+                showModal('importModal');
+            });
+
+            document.getElementById('btnExportExcel').addEventListener('click', exportToExcel);
+            document.getElementById('btnSave').addEventListener('click', saveProject);
+        }
+
+        function saveProject() {
+            const project = {
+                nodes: state.nodes,
+                connections: state.connections,
+                groups: state.groups,
+                scale: state.scale,
+                offset: state.offset
+            };
+
+            const dataStr = JSON.stringify(project, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+
+            const downloadUrl = URL.createObjectURL(dataBlob);
+            const a = document.createElement('a');
+            a.href = downloadUrl;
+            a.download = `cad-process-${Date.now()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(downloadUrl);
+
+            showToast('Проект сохранен');
+        }
+    </script>
+</body>
+
+</html>
