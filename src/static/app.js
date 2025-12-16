@@ -97,6 +97,7 @@ function setupResizers() {
         const startY = e.clientY;
         const startViewerHeight = drawingViewer.offsetHeight;
         const startTablesHeight = tablesContainer.offsetHeight;
+        const centerPanelHeight = centerPanel.offsetHeight;
 
         document.body.style.cursor = "row-resize";
         document.body.style.userSelect = "none";
@@ -109,9 +110,14 @@ function setupResizers() {
             const minHeight = 100;
 
             if (newViewerHeight >= minHeight && newTablesHeight >= minHeight) {
+                // Apply new heights
                 drawingViewer.style.height = newViewerHeight + "px";
                 tablesContainer.style.height = newTablesHeight + "px";
-                viewerHeightRatio = newViewerHeight / centerPanel.offsetHeight;
+
+                // Update ratio based on new heights
+                viewerHeightRatio = newViewerHeight / centerPanelHeight;
+
+                // Reset image transform to fit new viewer size
                 resetImageTransform();
             }
         }
@@ -190,6 +196,11 @@ function updateCenterPanelLayout() {
     }
 }
 
+function handleWindowResize() {
+    updateCenterPanelLayout();
+    resetImageTransform();
+}
+
 function setupImagePanZoom() {
     const viewer = document.getElementById("drawingViewer");
     const wrapper = document.getElementById("image-wrapper");
@@ -258,12 +269,12 @@ function resetImageTransform() {
     const wrapper = document.getElementById("image-wrapper");
 
     if (image.naturalWidth > 0 && viewer && wrapper) {
-        // Calculate scale to fit image in viewer
+        // Calculate scale to fit image in viewer while maintaining aspect ratio
         const scaleX = viewer.clientWidth / image.naturalWidth;
         const scaleY = viewer.clientHeight / image.naturalHeight;
         imageState.scale = Math.min(scaleX, scaleY, 1);
 
-        // Center the image
+        // Center the image in the viewer
         imageState.offset.x =
             (viewer.clientWidth - image.naturalWidth * imageState.scale) / 2;
         imageState.offset.y =
@@ -272,11 +283,15 @@ function resetImageTransform() {
         // Apply transform to wrapper
         updateImageTransform();
 
-        // Ensure image is visible
+        // Ensure image is visible and properly sized
         image.style.opacity = "1";
         image.style.visibility = "visible";
         wrapper.style.width = viewer.clientWidth + "px";
         wrapper.style.height = viewer.clientHeight + "px";
+
+        // Remove explicit width/height to avoid double scaling
+        image.style.width = "";
+        image.style.height = "";
     }
 }
 
@@ -308,7 +323,7 @@ async function init() {
                 setupResizers();
                 setupImagePanZoom();
                 updateCenterPanelLayout();
-                window.addEventListener("resize", updateCenterPanelLayout);
+                window.addEventListener("resize", handleWindowResize);
             }, 100);
         } else {
             throw new Error("Ошибка создания сессии");
@@ -666,13 +681,28 @@ function displayDrawing(url, index, total) {
         noDrawing.classList.add("hidden");
         container.classList.remove("hidden");
 
-        // Reset image to default state
+        // Reset image to default state and image state
         image.style.display = "block";
-        image.style.width = "auto";
-        image.style.height = "auto";
-        image.style.maxWidth = "100%";
-        image.style.maxHeight = "100%";
-        image.style.objectFit = "contain";
+        image.style.width = "";
+        image.style.height = "";
+        image.style.maxWidth = "";
+        image.style.maxHeight = "";
+        image.style.objectFit = "";
+        image.style.transform = "";
+        image.style.opacity = "1";
+        image.style.visibility = "visible";
+
+        // Reset image state
+        imageState.scale = 1;
+        imageState.offset = { x: 0, y: 0 };
+
+        // Reset wrapper styles
+        const wrapper = document.getElementById("image-wrapper");
+        if (wrapper) {
+            wrapper.style.transform = "";
+            wrapper.style.width = "";
+            wrapper.style.height = "";
+        }
 
         image.onload = () => {
             imageState.naturalSize = {

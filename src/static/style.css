@@ -93,7 +93,7 @@ body {
 }
 .resizer.horizontal {
     width: 100%;
-    height: 6px;
+    height: 8px;
     cursor: row-resize;
     background: var(--bd);
     position: relative;
@@ -103,6 +103,7 @@ body {
 }
 .resizer.horizontal:hover {
     background: var(--accent);
+    height: 10px;
 }
 .btn {
     padding: var(--space-xs) var(--space-md);
@@ -253,9 +254,10 @@ body {
     display: block;
     max-width: none;
     pointer-events: none;
-    width: 100%;
-    height: 100%;
     object-fit: contain;
+    transition:
+        transform 0.2s ease,
+        opacity 0.2s ease;
 }
 .drawing-counter {
     position: absolute;
