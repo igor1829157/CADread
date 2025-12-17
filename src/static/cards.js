@@ -81,27 +81,6 @@ const nodeTypes = {
 };
 
 // Editor state
-let editorState = {
-    nodes: [],
-    connections: [],
-    groups: [],
-    selectedNodes: [],
-    selectedConnection: null,
-    scale: 1,
-    offset: { x: 0, y: 0 },
-    isDragging: false,
-    isPanning: false,
-    isConnecting: false,
-    connectionStart: null,
-    clipboard: null,
-    nextNodeId: 1,
-    nextConnectionId: 1,
-    nextGroupId: 1,
-    workspaceStartPan: { x: 0, y: 0 },
-    initialPanOffset: { x: 0, y: 0 },
-    contextMenuType: null,
-    contextMenuTargetId: null,
-};
 
 // Initialize the card editor
 function initCardEditor() {
@@ -583,6 +562,97 @@ function generateNodes() {
     // For now, just create some sample nodes
     createSampleNodes();
     renderAllNodes();
+}
+
+// Edit a node
+function editNode(nodeId) {
+    const node = editorState.nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+
+    const newTitle = prompt("Edit node title:", node.title);
+    if (newTitle !== null && newTitle.trim() !== "") {
+        node.title = newTitle.trim();
+        renderNode(node);
+    }
+}
+
+// Clear selection
+function clearSelection() {
+    editorState.selectedNodes.forEach((node) => {
+        node.selected = false;
+    });
+    editorState.selectedNodes = [];
+
+    // Remove selected class from all nodes
+    document.querySelectorAll(".node.selected").forEach((el) => {
+        el.classList.remove("selected");
+    });
+}
+
+// Update counters (placeholder for future functionality)
+function updateCounters() {
+    // This function can be expanded to update various counters
+    console.log("Updating counters...");
+}
+
+// Update all connections
+function updateAllConnections() {
+    editorState.connections.forEach((connection) => {
+        renderConnection(connection);
+    });
+}
+
+// Set up node drag functionality
+function setupNodeDrag(nodeElement, nodeId) {
+    let startX, startY, initialX, initialY;
+    let isDragging = false;
+
+    const node = editorState.nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+
+    nodeElement.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return; // Only left mouse button
+
+        // Don't drag if clicking on action buttons
+        if (e.target.closest(".node-action-btn")) return;
+
+        startX = e.clientX;
+        startY = e.clientY;
+        initialX = node.x;
+        initialY = node.y;
+        isDragging = true;
+
+        // Bring to front
+        const nodesContainer = document.getElementById("nodesContainer");
+        if (nodesContainer) {
+            nodesContainer.appendChild(nodeElement);
+        }
+
+        // Select the node
+        selectNode(nodeId);
+
+        e.preventDefault();
+    });
+
+    document.addEventListener("mousemove", (e) => {
+        if (!isDragging) return;
+
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+
+        node.x = initialX + dx;
+        node.y = initialY + dy;
+
+        nodeElement.style.left = `${node.x}px`;
+        nodeElement.style.top = `${node.y}px`;
+
+        // Update connections
+        updateConnectionsForNode(nodeId);
+    });
+
+    document.addEventListener("mouseup", () => {
+        isDragging = false;
+    });
 }
 
 // Initialize the editor when DOM is loaded
