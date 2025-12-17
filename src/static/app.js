@@ -17,6 +17,17 @@ let viewerHeightRatio = 0.6;
 let isResizing = false;
 let resizerType = null;
 
+// Editor state
+let editorState = {
+    mode: "cards", // 'cards' or 'sheets'
+    nodes: [],
+    connections: [],
+    selectedNode: null,
+    isDragging: false,
+    dragOffset: { x: 0, y: 0 },
+    nextNodeId: 1,
+};
+
 function showToast(message, type = "info") {
     const toast = document.createElement("div");
     toast.className = `toast ${type}`;
@@ -1241,4 +1252,406 @@ document.addEventListener("DOMContentLoaded", async () => {
         this.style.height = "auto";
         this.style.height = Math.min(this.scrollHeight, 100) + "px";
     });
+
+    // Initialize editor when DOM is loaded
+    initEditor();
 });
+
+// Editor Functions
+function initEditor() {
+    // Check if editor container exists
+    const editorContainer = document.getElementById("editorContainer");
+    if (!editorContainer) return;
+
+    // Set up event listeners for editor buttons
+    const toggleBtn = document.getElementById("toggleModeBtn");
+    const generateBtn = document.getElementById("generateBtn");
+    const exportBtn = document.getElementById("exportBtn");
+
+    if (toggleBtn) toggleBtn.addEventListener("click", toggleEditorMode);
+    if (generateBtn) generateBtn.addEventListener("click", generateContent);
+    if (exportBtn) exportBtn.addEventListener("click", exportEditorContent);
+
+    // Initialize cards mode
+    initCardsMode();
+
+    // Initialize sheets mode (will be hidden initially)
+    initSheetsMode();
+}
+
+function toggleEditorMode() {
+    const cardsMode = document.getElementById("cardsMode");
+    const sheetsMode = document.getElementById("sheetsMode");
+    const modeIcon = document.getElementById("modeIcon");
+    const modeText = document.getElementById("modeText");
+
+    if (!cardsMode || !sheetsMode || !modeIcon || !modeText) return;
+
+    if (editorState.mode === "cards") {
+        // Switch to sheets mode
+        cardsMode.classList.add("hidden");
+        sheetsMode.classList.remove("hidden");
+        modeIcon.textContent = "📋";
+        modeText.textContent = "Карточки";
+        editorState.mode = "sheets";
+
+        // Update spreadsheet with current node data
+        updateSpreadsheetFromNodes();
+    } else {
+        // Switch to cards mode
+        sheetsMode.classList.add("hidden");
+        cardsMode.classList.remove("hidden");
+        modeIcon.textContent = "📊";
+        modeText.textContent = "Таблицы";
+        editorState.mode = "cards";
+    }
+}
+
+function generateContent() {
+    if (editorState.mode === "cards") {
+        // Generate nodes from AI or other logic
+        generateNodes();
+    } else {
+        // Generate spreadsheet from nodes
+        updateSpreadsheetFromNodes();
+    }
+}
+
+function initCardsMode() {
+    const workspace = document.getElementById("cardsWorkspace");
+    const nodesContainer = document.getElementById("nodesContainer");
+
+    if (!workspace || !nodesContainer) return;
+
+    // Set up workspace events
+    workspace.addEventListener("mousedown", startWorkspacePan);
+    workspace.addEventListener("contextmenu", showContextMenu);
+
+    // Example: Create some initial nodes
+    createSampleNodes();
+}
+
+function initSheetsMode() {
+    const spreadsheet = document.getElementById("spreadsheet");
+    if (!spreadsheet) return;
+
+    // Initialize spreadsheet
+    jspreadsheet(spreadsheet, {
+        data: [[]],
+        columns: [
+            { title: "ID", width: "80px" },
+            { title: "Тип", width: "120px" },
+            { title: "Название", width: "200px" },
+            { title: "Описание", width: "300px" },
+        ],
+        style: {
+            fontSize: "14px",
+            fontFamily: "system-ui, sans-serif",
+            color: "var(--text-p)",
+            backgroundColor: "var(--bg-p)",
+            borderColor: "var(--bd)",
+        },
+        // Add more configuration as needed
+    });
+}
+
+function createSampleNodes() {
+    const nodes = [
+        {
+            id: "node-1",
+            type: "material",
+            title: "Стальной лист",
+            x: 100,
+            y: 100,
+            fields: [
+                {
+                    id: "description",
+                    label: "Описание",
+                    value: "Стальной лист 2мм",
+                },
+                { id: "quantity", label: "Количество", value: "5" },
+            ],
+        },
+        {
+            id: "node-2",
+            type: "operation",
+            title: "Резка",
+            x: 400,
+            y: 100,
+            fields: [
+                {
+                    id: "description",
+                    label: "Описание",
+                    value: "Лазерная резка",
+                },
+                { id: "time", label: "Время", value: "30 мин" },
+            ],
+        },
+    ];
+
+    editorState.nodes = nodes;
+    renderAllNodes();
+}
+
+function renderAllNodes() {
+    const nodesContainer = document.getElementById("nodesContainer");
+    if (!nodesContainer) return;
+
+    nodesContainer.innerHTML = "";
+
+    editorState.nodes.forEach((node) => {
+        renderNode(node);
+    });
+}
+
+function renderNode(node) {
+    const nodeElement = document.createElement("div");
+    nodeElement.className = "node";
+    nodeElement.id = `node-${node.id}`;
+    nodeElement.style.left = `${node.x}px`;
+    nodeElement.style.top = `${node.y}px`;
+    nodeElement.style.position = "absolute";
+    nodeElement.style.cursor = "move";
+    nodeElement.style.transform = "translateZ(0)";
+    // Ensure nodes container has proper positioning
+    const nodesContainer = document.getElementById("nodesContainer");
+    if (nodesContainer) {
+        nodesContainer.style.position = "relative";
+        nodesContainer.style.width = "100%";
+        nodesContainer.style.height = "100%";
+    }
+
+    // Node header
+    const header = document.createElement("div");
+    header.className = "node-header";
+    header.innerHTML = `
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <div class="node-type-dot" style="background: var(--node-type-${node.type});"></div>
+            <span>${node.title}</span>
+        </div>
+        <div class="node-actions">
+            <button class="node-action-btn" onclick="editNode('${node.id}')">✏️</button>
+            <button class="node-action-btn" onclick="deleteNode('${node.id}')">🗑️</button>
+        </div>
+    `;
+
+    // Node content
+    const content = document.createElement("div");
+    content.className = "node-content";
+
+    node.fields.forEach((field) => {
+        const fieldElement = document.createElement("div");
+        fieldElement.className = "node-field";
+        fieldElement.innerHTML = `
+            <div class="field-label">${field.label}</div>
+            <div class="field-value">${field.value}</div>
+        `;
+        content.appendChild(fieldElement);
+    });
+
+    nodeElement.appendChild(header);
+    nodeElement.appendChild(content);
+    nodesContainer.appendChild(nodeElement);
+
+    // Set up drag events
+    setupNodeDrag(nodeElement, node.id);
+}
+
+function setupNodeDrag(nodeElement, nodeId) {
+    let isDragging = false;
+    let offsetX, offsetY;
+    let startX, startY;
+
+    // Store node reference
+    const node = editorState.nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+
+    // Get the workspace element for proper coordinate calculation
+    const workspace = document.getElementById("cardsWorkspace");
+    if (!workspace) return;
+
+    // Mouse down handler
+    const onMouseDown = (e) => {
+        // Don't drag if clicking on action buttons
+        if (e.target.closest(".node-action-btn")) return;
+
+        console.log("Node drag started:", nodeId);
+        isDragging = true;
+
+        // Calculate offset from mouse to node corner
+        const rect = nodeElement.getBoundingClientRect();
+        // Calculate offset from mouse to node corner (relative to workspace)
+        const workspaceRect = workspace.getBoundingClientRect();
+        offsetX = e.clientX - rect.left;
+        offsetY = e.clientY - rect.top;
+
+        // Set initial position if not set
+        if (nodeElement.style.left === "" || nodeElement.style.top === "") {
+            nodeElement.style.left = `${rect.left - workspaceRect.left}px`;
+            nodeElement.style.top = `${rect.top - workspaceRect.top}px`;
+        }
+
+        // Store initial mouse position
+        startX = e.clientX;
+        startY = e.clientY;
+
+        // Visual feedback
+        nodeElement.style.zIndex = "20";
+        nodeElement.style.cursor = "grabbing";
+        document.body.style.cursor = "grabbing";
+        nodeElement.classList.add("dragging");
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        // Add temporary move and up handlers
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
+        console.log("Drag handlers added");
+    };
+
+    // Mouse move handler
+    const onMouseMove = (e) => {
+        if (!isDragging) return;
+
+        console.log("Mouse move during drag:", e.clientX, e.clientY);
+        // Calculate new position based on mouse movement
+        const workspaceRect = workspace.getBoundingClientRect();
+        const newX = e.clientX - workspaceRect.left - offsetX;
+        const newY = e.clientY - workspaceRect.top - offsetY;
+
+        console.log(`New position: X=${newX}, Y=${newY}`);
+        console.log(
+            `Workspace rect: ${workspaceRect.left}, ${workspaceRect.top}, ${workspaceRect.width}, ${workspaceRect.height}`,
+        );
+
+        // Update element position
+        nodeElement.style.left = `${newX}px`;
+        nodeElement.style.top = `${newY}px`;
+
+        // Optional: Add boundary constraints later if needed
+        // const workspaceRect = workspace.getBoundingClientRect();
+        // const nodeWidth = nodeElement.offsetWidth;
+        // const nodeHeight = nodeElement.offsetHeight;
+        // const constrainedX = Math.max(0, Math.min(newX, workspaceRect.width - nodeWidth));
+        // const constrainedY = Math.max(0, Math.min(newY, workspaceRect.height - nodeHeight));
+        // nodeElement.style.left = `${constrainedX}px`;
+        // nodeElement.style.top = `${constrainedY}px`;
+
+        e.preventDefault();
+    };
+
+    // Mouse up handler
+    const onMouseUp = (e) => {
+        if (!isDragging) return;
+
+        console.log("Drag ended");
+        isDragging = false;
+
+        // Reset visual feedback
+        nodeElement.style.zIndex = "10";
+        nodeElement.style.cursor = "move";
+        document.body.style.cursor = "";
+        nodeElement.classList.remove("dragging");
+
+        // Update node position in state
+        const rect = nodeElement.getBoundingClientRect();
+        node.x = rect.left;
+        node.y = rect.top;
+        console.log("Node position updated:", node.x, node.y);
+
+        // Clean up temporary event listeners
+        document.removeEventListener("mousemove", onMouseMove);
+        document.removeEventListener("mouseup", onMouseUp);
+
+        e.preventDefault();
+    };
+
+    // Add mousedown listener to node header for better UX
+    const header = nodeElement.querySelector(".node-header");
+    if (header) {
+        header.addEventListener("mousedown", onMouseDown);
+    } else {
+        nodeElement.addEventListener("mousedown", onMouseDown);
+    }
+}
+
+function updateSpreadsheetFromNodes() {
+    // This would update the spreadsheet with data from the current nodes
+    // You'll need to implement this based on your spreadsheet library
+    console.log("Updating spreadsheet from nodes:", editorState.nodes);
+}
+
+function generateNodes() {
+    showToast("Generating nodes...", "info");
+    // This would call your AI API to generate nodes based on current context
+}
+
+function exportEditorContent() {
+    if (editorState.mode === "cards") {
+        // Export nodes as JSON
+        const data = JSON.stringify(editorState.nodes, null, 2);
+        const blob = new Blob([data], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "nodes.json";
+        a.click();
+    } else {
+        // Export spreadsheet data
+        // You'll need to implement this based on your spreadsheet library
+        showToast("Exporting spreadsheet...", "info");
+    }
+}
+
+// Helper functions for node management
+function editNode(nodeId) {
+    const node = editorState.nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+
+    // Simple edit - just change title for demo
+    const newTitle = prompt("Edit node title:", node.title);
+    if (newTitle) {
+        node.title = newTitle;
+        renderAllNodes();
+    }
+}
+
+function deleteNode(nodeId) {
+    editorState.nodes = editorState.nodes.filter((n) => n.id !== nodeId);
+    renderAllNodes();
+}
+
+function createNode(type) {
+    const newNode = {
+        id: `node-${editorState.nextNodeId++}`,
+        type: type,
+        title: `${type.charAt(0).toUpperCase() + type.slice(1)} ${editorState.nextNodeId}`,
+        x: 100,
+        y: 100,
+        fields: [
+            { id: "description", label: "Описание", value: "" },
+            { id: "details", label: "Детали", value: "" },
+        ],
+    };
+
+    editorState.nodes.push(newNode);
+    renderAllNodes();
+}
+
+// Workspace functions
+function startWorkspacePan(e) {
+    if (e.button !== 0) return; // Only left mouse button
+
+    const workspace = document.getElementById("cardsWorkspace");
+    if (!workspace) return;
+
+    workspace.classList.add("panning");
+    // Add panning logic here
+}
+
+function showContextMenu(e) {
+    e.preventDefault();
+    // Add context menu logic here
+}

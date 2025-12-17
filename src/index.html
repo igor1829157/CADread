@@ -62,25 +62,112 @@
                         </div>
                     </div>
                 </div>
-
                 <div class="resizer horizontal" id="horizontalResizer"></div>
 
-                <div class="tables-container" id="tablesContainer">
-                    <div class="tabs-header" id="tabsHeader">
-                        <div class="tabs-controls">
+                <div class="editor-container" id="editorContainer">
+                    <div class="editor-toolbar">
+                        <div class="toolbar-left">
                             <button
-                                class="btn btn-small"
-                                onclick="exportTable('materials')"
+                                class="btn btn-primary"
+                                onclick="toggleEditorMode()"
+                                id="toggleModeBtn"
                             >
-                                Экспорт
+                                <span class="icon" id="modeIcon">📊</span>
+                                <span id="modeText">Таблицы</span>
                             </button>
                             <button
-                                class="btn btn-small"
-                                onclick="openNodeEditorFromTables()"
+                                class="btn btn-success"
+                                onclick="generateContent()"
+                                id="generateBtn"
                             >
-                                Редактор узлов
+                                <span class="icon">⚡</span>
+                                <span>Сгенерировать</span>
                             </button>
                         </div>
+                        <div class="toolbar-right">
+                            <button
+                                class="btn btn-secondary"
+                                onclick="exportEditorContent()"
+                                id="exportBtn"
+                            >
+                                <span class="icon">💾</span>
+                                <span>Экспорт</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Cards Mode Editor -->
+                    <div class="editor-mode" id="cardsMode">
+                        <div class="editor-workspace" id="cardsWorkspace">
+                            <div
+                                class="nodes-container"
+                                id="nodesContainer"
+                            ></div>
+                            <div
+                                class="connections-layer"
+                                id="connectionsLayer"
+                            ></div>
+                        </div>
+                        <div class="node-palette" id="nodePalette">
+                            <div class="palette-title">Типы узлов</div>
+                            <div
+                                class="palette-node-type"
+                                data-type="material"
+                                onclick="createNode('material')"
+                            >
+                                <div
+                                    class="node-type-dot"
+                                    style="
+                                        background: var(--node-type-material);
+                                    "
+                                ></div>
+                                <span>Материал</span>
+                            </div>
+                            <div
+                                class="palette-node-type"
+                                data-type="dimension"
+                                onclick="createNode('dimension')"
+                            >
+                                <div
+                                    class="node-type-dot"
+                                    style="
+                                        background: var(--node-type-dimension);
+                                    "
+                                ></div>
+                                <span>Размеры</span>
+                            </div>
+                            <div
+                                class="palette-node-type"
+                                data-type="operation"
+                                onclick="createNode('operation')"
+                            >
+                                <div
+                                    class="node-type-dot"
+                                    style="
+                                        background: var(--node-type-operation);
+                                    "
+                                ></div>
+                                <span>Операция</span>
+                            </div>
+                            <div
+                                class="palette-node-type"
+                                data-type="estimate"
+                                onclick="createNode('estimate')"
+                            >
+                                <div
+                                    class="node-type-dot"
+                                    style="
+                                        background: var(--node-type-estimate);
+                                    "
+                                ></div>
+                                <span>Смета</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sheets Mode Editor -->
+                    <div class="editor-mode hidden" id="sheetsMode">
+                        <div id="spreadsheet"></div>
                     </div>
                 </div>
             </div>

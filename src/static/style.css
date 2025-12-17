@@ -14,6 +14,14 @@
     --space-xs: 8px;
     --space-sm: 12px;
     --space-md: 16px;
+    --node-type-material: #3b82f6;
+    --node-type-dimension: #10b981;
+    --node-type-operation: #f59e0b;
+    --node-type-group: #8b5cf6;
+    --node-type-estimate: #06b6d4;
+    --connection-line: #0d9488;
+    --port-input: #ef4444;
+    --port-output: #10b981;
 }
 * {
     margin: 0;
@@ -759,4 +767,440 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
     background: var(--text-s);
+}
+
+/* Editor Container */
+.editor-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    position: relative;
+    background: var(--bg-p);
+}
+
+.editor-toolbar {
+    background: var(--bg-s);
+    border-bottom: 1px solid var(--bd);
+    padding: var(--space-xs) var(--space-sm);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 48px;
+    flex-shrink: 0;
+}
+
+.toolbar-left,
+.toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+.editor-mode {
+    flex: 1;
+    display: flex;
+    position: relative;
+    overflow: hidden;
+}
+
+/* Cards Mode */
+#cardsMode {
+    flex-direction: row;
+}
+
+#cardsWorkspace {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background:
+        linear-gradient(90deg, var(--bd) 1px, transparent 1px) 0 0 / 20px 20px,
+        linear-gradient(var(--bd) 1px, transparent 1px) 0 0 / 20px 20px;
+    cursor: grab;
+}
+
+.nodes-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    transform-origin: 0 0;
+}
+
+.connections-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.node-palette {
+    width: 180px;
+    background: var(--bg-s);
+    border-left: 1px solid var(--bd);
+    padding: var(--space-sm);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.palette-title {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text-p);
+    margin-bottom: var(--space-xs);
+    padding-bottom: var(--space-xs);
+    border-bottom: 1px solid var(--bd);
+}
+
+.palette-node-type {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.palette-node-type:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.node-type-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+/* Sheets Mode */
+#sheetsMode {
+    flex-direction: column;
+}
+
+#spreadsheet {
+    flex: 1;
+    width: 100%;
+    overflow: hidden;
+}
+
+/* Node Styles */
+.node {
+    position: absolute;
+    width: 280px;
+    background: var(--bg-c);
+    border: 1px solid var(--bd);
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    display: flex;
+    flex-direction: column;
+    cursor: move;
+    transition:
+        box-shadow 0.2s,
+        border-color 0.2s;
+    z-index: 10;
+}
+
+.node:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.node.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.3);
+}
+
+.node-header {
+    height: 32px;
+    background: var(--bg-s);
+    border-bottom: 1px solid var(--bd);
+    border-radius: 6px 6px 0 0;
+    padding: 0 var(--space-sm);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: grab;
+}
+
+.node-content {
+    padding: var(--space-sm);
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    min-height: 40px;
+    overflow: hidden;
+}
+
+/* Connection Styles */
+.connection {
+    position: absolute;
+    z-index: 1;
+    pointer-events: stroke;
+    stroke: var(--accent);
+    stroke-width: 2;
+    fill: none;
+}
+
+.connection:hover {
+    stroke: var(--accent-light);
+}
+
+.connection.selected {
+    stroke: var(--save);
+    stroke-width: 3;
+}
+
+/* Editor Container */
+.editor-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    position: relative;
+    background: var(--bg-p);
+}
+
+.editor-toolbar {
+    background: var(--bg-s);
+    border-bottom: 1px solid var(--bd);
+    padding: var(--space-xs) var(--space-sm);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 48px;
+    flex-shrink: 0;
+}
+
+.toolbar-left,
+.toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+.editor-mode {
+    flex: 1;
+    display: flex;
+    position: relative;
+    overflow: hidden;
+}
+
+/* Cards Mode */
+#cardsMode {
+    flex-direction: row;
+}
+
+#cardsWorkspace {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background:
+        linear-gradient(90deg, var(--bd) 1px, transparent 1px) 0 0 / 20px 20px,
+        linear-gradient(var(--bd) 1px, transparent 1px) 0 0 / 20px 20px;
+    cursor: grab;
+}
+
+.nodes-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    transform-origin: 0 0;
+}
+
+.connections-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.node-palette {
+    width: 180px;
+    background: var(--bg-s);
+    border-left: 1px solid var(--bd);
+    padding: var(--space-sm);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.palette-title {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text-p);
+    margin-bottom: var(--space-xs);
+    padding-bottom: var(--space-xs);
+    border-bottom: 1px solid var(--bd);
+}
+
+.palette-node-type {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.palette-node-type:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.node-type-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+/* Sheets Mode */
+#sheetsMode {
+    flex-direction: column;
+}
+
+#spreadsheet {
+    flex: 1;
+    width: 100%;
+    overflow: hidden;
+}
+
+/* Node Styles */
+.node {
+    position: absolute;
+    width: 280px;
+    background: var(--bg-c);
+    border: 1px solid var(--bd);
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    display: flex;
+    flex-direction: column;
+    cursor: move;
+    transition:
+        box-shadow 0.2s,
+        border-color 0.2s;
+    z-index: 10;
+}
+
+.node:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.node.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.3);
+}
+
+.node-header {
+    height: 32px;
+    background: var(--bg-s);
+    border-bottom: 1px solid var(--bd);
+    border-radius: 6px 6px 0 0;
+    padding: 0 var(--space-sm);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: grab;
+}
+
+.node-content {
+    padding: var(--space-sm);
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    min-height: 40px;
+    overflow: hidden;
+}
+
+.node-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.field-label {
+    font-size: 11px;
+    color: var(--text-s);
+    font-weight: 500;
+}
+
+.field-value {
+    font-size: 13px;
+    color: var(--text-p);
+    background: rgba(15, 23, 42, 0.6);
+    border: 1px solid var(--bd);
+    border-radius: 4px;
+    padding: var(--space-xs);
+    min-height: 36px;
+    word-break: break-word;
+    cursor: text;
+}
+
+.node-actions {
+    display: flex;
+    gap: var(--space-xs);
+}
+
+.node-action-btn {
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    background: transparent;
+    border: none;
+    color: var(--text-s);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+}
+
+.node-action-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text-p);
+}
+
+/* Connection Styles */
+.connection {
+    position: absolute;
+    z-index: 1;
+    pointer-events: stroke;
+    stroke: var(--connection-line);
+    stroke-width: 2;
+    fill: none;
+}
+
+.connection:hover {
+    stroke: var(--accent);
+}
+
+.connection.selected {
+    stroke: var(--save);
+    stroke-width: 3;
+}
+
+/* Hidden class for mode switching */
+.hidden {
+    display: none !important;
+}
+
+/* Panning state */
+.panning {
+    cursor: grabbing !important;
 }
