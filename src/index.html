@@ -110,11 +110,7 @@
                         </div>
                         <div class="node-palette" id="nodePalette">
                             <div class="palette-title">Типы узлов</div>
-                            <div
-                                class="palette-node-type"
-                                data-type="material"
-                                onclick="createNode('material')"
-                            >
+                            <div class="palette-node-type" data-type="material">
                                 <div
                                     class="node-type-dot"
                                     style="
@@ -126,7 +122,6 @@
                             <div
                                 class="palette-node-type"
                                 data-type="dimension"
-                                onclick="createNode('dimension')"
                             >
                                 <div
                                     class="node-type-dot"
@@ -134,12 +129,11 @@
                                         background: var(--node-type-dimension);
                                     "
                                 ></div>
-                                <span>Размеры</span>
+                                <span>Габариты</span>
                             </div>
                             <div
                                 class="palette-node-type"
                                 data-type="operation"
-                                onclick="createNode('operation')"
                             >
                                 <div
                                     class="node-type-dot"
@@ -149,11 +143,7 @@
                                 ></div>
                                 <span>Операция</span>
                             </div>
-                            <div
-                                class="palette-node-type"
-                                data-type="estimate"
-                                onclick="createNode('estimate')"
-                            >
+                            <div class="palette-node-type" data-type="estimate">
                                 <div
                                     class="node-type-dot"
                                     style="
@@ -242,6 +232,9 @@
         <div class="toast-container" id="toastContainer"></div>
 
         <script src="/static/app.js"></script>
+        <script src="/static/editor.js"></script>
+        <script src="/static/cards.js"></script>
+        <script src="/static/sheets.js"></script>
         <script>
             // Initialize the application when the page loads
             window.addEventListener("DOMContentLoaded", function () {
@@ -250,6 +243,7 @@
                         loadDrawings();
                         setupResizers();
                         connectWebSocket();
+                        initEditor();
                     })
                     .catch((error) => {
                         console.error("Initialization failed:", error);

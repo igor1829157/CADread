@@ -23,6 +23,226 @@
     --port-input: #ef4444;
     --port-output: #10b981;
 }
+
+/* Editor Modes */
+.editor-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-s);
+    border-top: 1px solid var(--bd);
+}
+
+.editor-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--space-sm);
+    background: var(--bg-c);
+    border-bottom: 1px solid var(--bd);
+}
+
+.toolbar-left,
+.toolbar-right {
+    display: flex;
+    gap: var(--space-sm);
+}
+
+.editor-mode {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.editor-mode.hidden {
+    display: none;
+}
+
+.editor-workspace {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-p);
+}
+
+.nodes-container {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    transform-origin: 0 0;
+}
+
+.connections-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    transform-origin: 0 0;
+}
+
+.node-palette {
+    width: 200px;
+    background: var(--bg-c);
+    border-left: 1px solid var(--bd);
+    padding: var(--space-sm);
+    overflow-y: auto;
+}
+
+.palette-title {
+    font-weight: bold;
+    margin-bottom: var(--space-sm);
+    color: var(--text-s);
+}
+
+.palette-node-type {
+    display: flex;
+    align-items: center;
+    padding: var(--space-xs) var(--space-sm);
+    margin-bottom: var(--space-xs);
+    border-radius: var(--space-xs);
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.palette-node-type:hover {
+    background: var(--accent);
+}
+
+.node-type-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    margin-right: var(--space-sm);
+}
+
+/* Node Styles */
+.node {
+    position: absolute;
+    width: 200px;
+    background: var(--bg-c);
+    border: 1px solid var(--bd);
+    border-radius: var(--space-sm);
+    cursor: move;
+    user-select: none;
+    transition: box-shadow 0.2s;
+}
+
+.node:hover {
+    box-shadow: 0 0 8px rgba(13, 148, 136, 0.3);
+}
+
+.node.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 8px rgba(13, 148, 136, 0.5);
+}
+
+.node-header {
+    padding: var(--space-xs) var(--space-sm);
+    background: var(--bg-s);
+    border-bottom: 1px solid var(--bd);
+    border-radius: var(--space-sm) var(--space-sm) 0 0;
+}
+
+.node-title {
+    font-weight: bold;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.node-content {
+    padding: var(--space-sm);
+}
+
+.node-field {
+    margin-bottom: var(--space-xs);
+}
+
+.field-label {
+    font-size: 12px;
+    color: var(--text-s);
+    margin-bottom: 2px;
+}
+
+.field-value {
+    font-size: 13px;
+    padding: var(--space-xs);
+    background: var(--bg-p);
+    border-radius: var(--space-xs);
+    min-height: 20px;
+}
+
+/* Connection Styles */
+.connection {
+    stroke: var(--connection-line);
+    stroke-width: 2;
+    fill: none;
+    stroke-linecap: round;
+}
+
+/* Spreadsheet Styles */
+#spreadsheet {
+    flex: 1;
+    overflow: hidden;
+    background: var(--bg-p);
+}
+
+.jss_container,
+.jss_content,
+.jss_row,
+.jss_cell {
+    background-color: var(--bg-p) !important;
+    color: var(--text-p) !important;
+    border-color: var(--bd) !important;
+}
+
+.jss_header,
+.jss_corner {
+    background-color: var(--bg-s) !important;
+    color: var(--text-p) !important;
+    border-color: var(--bd) !important;
+    font-weight: bold;
+}
+
+.jss_cell.selected {
+    background-color: var(--accent) !important;
+    border: 2px solid var(--success) !important;
+    color: var(--text-p) !important;
+}
+
+.jss_cell input,
+.jss_cell textarea,
+.jss_editor {
+    background-color: var(--bg-p) !important;
+    color: var(--text-p) !important;
+    border: 1px solid var(--bd) !important;
+}
+
+.jss_contextmenu,
+.jss_dropdown,
+.jss_menu,
+.jss_contextmenu *,
+.jss_dropdown *,
+.jss_menu * {
+    background-color: var(--bg-c) !important;
+    color: var(--text-p) !important;
+    border-color: var(--bd) !important;
+}
+
+.jss_contextmenu div:hover,
+.jss_contextmenu li:hover,
+.jss_dropdown div:hover,
+.jss_dropdown li:hover,
+.jss_menu div:hover,
+.jss_menu li:hover {
+    background-color: var(--accent) !important;
+    color: var(--bg-p) !important;
+}
 * {
     margin: 0;
     padding: 0;
