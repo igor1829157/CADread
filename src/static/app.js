@@ -386,8 +386,7 @@ async function loadDrawings() {
                     .getElementById("drawingContainer")
                     .classList.add("hidden");
             }
-
-            updateAnalyzeButtons();
+            // updateAnalyzeButtons();
         } else {
             console.error("Failed to load drawings:", data.error);
             showToast(data.error || "Ошибка загрузки чертежей", "error");
@@ -419,67 +418,6 @@ async function loadDrawings() {
             }
             updateAnalyzeButtons();
         }
-    }
-}
-
-async function testBackendConnectivity() {
-    try {
-        console.log("Testing backend connectivity...");
-
-        // Test session creation
-        const sessionResponse = await fetch("/api/start", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-        });
-        console.log("Session response:", sessionResponse.status);
-
-        if (!sessionResponse.ok) {
-            throw new Error(`Session API failed: ${sessionResponse.status}`);
-        }
-
-        const sessionData = await sessionResponse.json();
-        console.log("Session data:", sessionData);
-
-        if (!sessionData.success) {
-            throw new Error(`Session creation failed: ${sessionData.error}`);
-        }
-
-        // Test drawings endpoint
-        let drawingsResponse = await fetch(
-            `/api/drawings/${sessionData.session_id}`,
-            {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ session_id: sessionData.session_id }),
-            },
-        );
-
-        // If POST fails with 405, try GET
-        if (drawingsResponse.status === 405) {
-            console.log("POST failed, trying GET...");
-            drawingsResponse = await fetch(
-                `/api/drawings/${sessionData.session_id}`,
-                {
-                    method: "GET",
-                },
-            );
-        }
-
-        console.log("Drawings response:", drawingsResponse.status);
-
-        if (!drawingsResponse.ok) {
-            throw new Error(`Drawings API failed: ${drawingsResponse.status}`);
-        }
-
-        const drawingsData = await drawingsResponse.json();
-        console.log("Drawings data:", drawingsData);
-
-        showToast("Backend connectivity test passed!", "success");
-        return true;
-    } catch (error) {
-        console.error("Backend connectivity test failed:", error);
-        showToast(`Backend test failed: ${error.message}`, "error");
-        return false;
     }
 }
 

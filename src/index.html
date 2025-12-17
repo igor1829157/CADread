@@ -45,23 +45,13 @@
                         <span>Добавить чертеж</span>
                     </button>
                 </div>
-                <button
-                    onclick="testBackendConnectivity()"
-                    class="btn btn-small"
-                    style="margin-top: 10px"
-                >
-                    <span>Тест backend</span>
-                </button>
             </div>
 
             <div class="resizer" id="leftResizer"></div>
 
             <div class="panel center-panel" id="centerPanel">
                 <div class="drawing-viewer-container" id="drawingViewer">
-                    <div class="no-drawing" id="noDrawing">
-                        <div class="no-drawing-icon">+</div>
-                        <div class="no-drawing-text">выберите чертеж</div>
-                    </div>
+                    <div class="no-drawing" id="noDrawing"></div>
 
                     <div id="drawingContainer" class="hidden h-full">
                         <div id="image-wrapper">
@@ -77,22 +67,6 @@
 
                 <div class="tables-container" id="tablesContainer">
                     <div class="tabs-header" id="tabsHeader">
-                        <div class="tabs-navigation">
-                            <button
-                                class="tab active"
-                                onclick="switchTab('materials')"
-                                data-tab-id="materials"
-                            >
-                                Материалы
-                            </button>
-                            <button
-                                class="tab"
-                                onclick="switchTab('operations')"
-                                data-tab-id="operations"
-                            >
-                                Операции
-                            </button>
-                        </div>
                         <div class="tabs-controls">
                             <button
                                 class="btn btn-small"
@@ -106,77 +80,6 @@
                             >
                                 Редактор узлов
                             </button>
-                            <button
-                                class="btn btn-small btn-primary"
-                                onclick="addRow('materials')"
-                            >
-                                Добавить
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="tabs-content" id="tabsContent">
-                        <div id="materialsTab" class="tab-pane">
-                            <div class="overflow-auto p-3">
-                                <table class="data-table" id="materialsTable">
-                                    <thead>
-                                        <tr>
-                                            <th style="width: 250px">
-                                                Материал
-                                            </th>
-                                            <th style="width: 100px">
-                                                Количество
-                                            </th>
-                                            <th style="width: 80px">
-                                                Ед. изм.
-                                            </th>
-                                            <th style="width: 120px">
-                                                Стоимость
-                                            </th>
-                                            <th style="width: 60px">
-                                                Действия
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="materialsTableBody">
-                                        <tr>
-                                            <td colspan="5" class="empty-table">
-                                                Загрузите чертежи для анализа
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <div id="operationsTab" class="tab-pane hidden">
-                            <div class="overflow-auto p-3">
-                                <table class="data-table" id="operationsTable">
-                                    <thead>
-                                        <tr>
-                                            <th style="width: 250px">
-                                                Операция
-                                            </th>
-                                            <th style="width: 100px">
-                                                Время (ч)
-                                            </th>
-                                            <th style="width: 120px">
-                                                Стоимость
-                                            </th>
-                                            <th style="width: 60px">
-                                                Действия
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="operationsTableBody">
-                                        <tr>
-                                            <td colspan="4" class="empty-table">
-                                                Загрузите чертежи для анализа
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -188,18 +91,15 @@
                 <div class="chat-container">
                     <div class="chat-messages" id="chatMessages">
                         <div class="message message-ai">
-                            Привет! Я AI-ассистент.<br /><br />
-                            Что я умею:<br />
-                            • Анализировать чертежи<br />
-                            • Определять материалы и операции<br />
-                            • Создавать таблицы<br /><br />
-                            Загрузите чертежи и начните диалог!
+                            Привет! Я AI-ассистент СADread.<br /><br />
+                            Могу проанализировать чертежи и помочь с рутинными
+                            задачами. Загрузите чертежи и начните диалог!
                         </div>
                     </div>
 
                     <div class="chat-input-area">
                         <div class="analysis-buttons">
-                            <button
+                            <!--<button
                                 class="analyze-btn materials-btn"
                                 onclick="analyzeMaterials()"
                                 id="analyzeMaterialsBtn"
@@ -214,14 +114,13 @@
                                 disabled
                             >
                                 Составить список операций
-                            </button>
+                            </button>-->
                             <button
                                 class="analyze-btn analyze-btn-primary"
                                 onclick="generateProcessMap()"
                                 id="generateProcessMapBtn"
-                                disabled
                             >
-                                Сгенерировать техпроцесс
+                                Проанализировать процесс изготовления
                             </button>
                         </div>
 
@@ -264,7 +163,6 @@
                         loadDrawings();
                         setupResizers();
                         connectWebSocket();
-                        updateAnalyzeButtons();
                     })
                     .catch((error) => {
                         console.error("Initialization failed:", error);
