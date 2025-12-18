@@ -1,6 +1,7 @@
 import base64
 import json
 import logging
+import os
 import re
 import uuid
 from collections.abc import AsyncGenerator
@@ -499,10 +500,13 @@ async def analyze_operations(session_id: str = Form(...), drawing_ids: str = For
 
 
 @app.post("/api/generate/process-map")
+@app.post("/api/analyze/process_map")
 async def generate_process_map(session_id: str = Form(...), drawing_ids: str = Form("")):
+    logger.info(f"Starting process map generation for session: {session_id}")
     session = get_session(session_id)
 
     if not session["drawings"]:
+        logger.error("No drawings uploaded in session")
         raise HTTPException(status_code=400, detail="No drawings uploaded")
 
     selected_ids = drawing_ids.split(",") if drawing_ids else []
@@ -516,40 +520,74 @@ async def generate_process_map(session_id: str = Form(...), drawing_ids: str = F
         images_to_analyze = [d["base64"] for d in session["drawings"][:5]]
 
     if not images_to_analyze:
+        logger.error("No drawings to analyze")
         raise HTTPException(status_code=400, detail="No drawings to analyze")
 
-    # Load the process map prompt
-    try:
-        with open("data/prompts/process_map.txt", "r", encoding="utf-8") as f:
-            prompt = f.read()
-    except Exception as e:
-        logger.error(f"Error loading process map prompt: {e}")
-        raise HTTPException(status_code=500, detail="Error loading process map prompt")
+    logger.info(f"Number of images to analyze: {len(images_to_analyze)}")
 
-    logger.info(f"Generating process map from {len(images_to_analyze)} drawings...")
+    # Load the operations analysis prompt
+    try:
+        prompt_file = "../data/prompts/operations_analysis.txt"
+        if not os.path.exists(prompt_file):
+            logger.warning(f"Prompt file not found, creating default: {prompt_file}")
+            os.makedirs(os.path.dirname(prompt_file), exist_ok=True)
+            default_prompt = """Ты инженер-технолог. Проанализируй предоставленные чертежи и определи список технологических операций.
+
+ВСЕГДА используй следующий формат:
+
+<think>
+Твои рассуждения и анализ чертежей здесь...
+Опиши какие операции нужны для изготовления деталей по чертежам.
+</think>
+
+ВЕРНИ ТОЛЬКО ТАБЛИЦУ ОПЕРАЦИЙ:
+
+| Операция | Время (ч) | Стоимость |
+|----------|-----------|-----------|
+| Токарная обработка | 2.5 | 2500 |
+| Фрезерная обработка | 1.5 | 1800 |
+| Сверление отверстий | 0.5 | 800 |
+| Шлифовка поверхностей | 1.0 | 1200 |
+
+ВАЖНО:
+1. Используй только табличный формат
+2. Время в часах с точностью до 0.5
+3. Стоимость в рублях
+4. Минимум 2 операции, максимум 15
+5. Учитывай сложность деталей на чертежах"""
+            with open(prompt_file, "w", encoding="utf-8") as f:
+                f.write(default_prompt)
+
+        with open(prompt_file, "r", encoding="utf-8") as f:
+            prompt = f.read()
+        logger.info(f"Operations analysis prompt loaded successfully. Length: {len(prompt)}")
+    except Exception as e:
+        logger.error(f"Error loading operations analysis prompt: {e}")
+        raise HTTPException(status_code=500, detail="Error loading operations analysis prompt")
+
+    logger.info(f"Generating operations analysis from {len(images_to_analyze)} drawings...")
 
     result = await llama_client.generate(prompt, images_to_analyze)
+    logger.info(f"Llama response received: {result}")
+    if not result.get("success", False):
+        error_msg = result.get("error", "Unknown error")
+        logger.error(f"AI error: {error_msg}")
+        logger.error(f"Full result: {result}")
+        raise HTTPException(status_code=500, detail=f"AI error: {error_msg}")
 
     if not result.get("success", False):
         error_msg = result.get("error", "Unknown error")
         logger.error(f"AI error: {error_msg}")
         raise HTTPException(status_code=500, detail=f"AI error: {error_msg}")
 
-    # Parse the JSON response
-    try:
-        process_map = json.loads(result.get("response", "{}"))
-        session["process_map"] = process_map
+    # Return the raw markdown response
+    raw_response = result.get("response", "")
+    logger.info(f"Operations analysis completed. Response length: {len(raw_response)}")
 
-        logger.info(f"Process map generation completed. Nodes: {len(process_map.get('nodes', []))}")
-
-        return {
-            "success": True,
-            "process_map": process_map,
-            "analysis": result.get("response", ""),
-        }
-    except json.JSONDecodeError as e:
-        logger.error(f"Error parsing process map JSON: {e}")
-        raise HTTPException(status_code=500, detail=f"Error parsing process map: {str(e)}")
+    return {
+        "success": True,
+        "analysis": raw_response,
+    }
 
 
 @app.get("/api/drawings/{session_id}")
